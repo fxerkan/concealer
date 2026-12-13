@@ -157,14 +157,23 @@ def test_cli():
         raise RuntimeError("SECURITY: list leaked the plaintext value (should be masked)")
     # run/inject regression (Windows): os.execvpe() used to spawn a detached
     # child that never ran, losing output and exit code entirely.
+    # Owner (cli token): exec semantics — the value is visible to the owner.
     rr = subprocess.run(["concealer", "run", "--project", "ci", "--repo", "ci", "--env", "test",
-                         "--", "cmd", "/c", "echo WINCI=%WINCI_VALUE%"],
+                         "--", "cmd", "/c", "echo WINCI=%WINCI%"],
                         env=ce, capture_output=True, text=True)
     combined = rr.stdout + rr.stderr
-    if rr.returncode != 0 or "WINCI=" not in combined:
+    if rr.returncode != 0 or f"WINCI={DUMMY}" not in combined:
         raise RuntimeError(f"run did not execute/inject: rc={rr.returncode} out={rr.stdout[-200:]!r} err={rr.stderr[-200:]!r}")
-    if DUMMY in combined:
-        raise RuntimeError("SECURITY: run output leaked the plaintext value (should be masked)")
+    # Agent (agent token): same command, but the output is captured and redacted —
+    # the agent can use the secret without the value ever reaching its transcript.
+    ar = subprocess.run(["concealer", "run", "--project", "ci", "--repo", "ci", "--env", "test",
+                         "--", "cmd", "/c", "echo WINCI=%WINCI%"],
+                        env=env({"CONCEALER_TOKEN": agent_tok}), capture_output=True, text=True)
+    acombined = ar.stdout + ar.stderr
+    if ar.returncode != 0 or "WINCI=" not in acombined:
+        raise RuntimeError(f"agent run did not execute/inject: rc={ar.returncode} out={ar.stdout[-200:]!r} err={ar.stderr[-200:]!r}")
+    if DUMMY in acombined:
+        raise RuntimeError("SECURITY: agent run leaked the plaintext value (should be masked)")
     log("  set/get/list OK (get returns value to owner; list masks it)")
     return cli_tok, agent_tok
 
@@ -232,7 +241,7 @@ def test_mcp(agent_tok):
          "params": {"name": "list_secrets", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
          "params": {"name": "run_with_secrets",
-                    "arguments": {"command": "echo WINCI=%WINCI_VALUE%",
+                    "arguments": {"command": "echo WINCI=%WINCI%",
                                   "repo": "ci", "project": "ci", "environment": "test",
                                   "names": ["winci"]}}},
     ]

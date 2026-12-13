@@ -1990,11 +1990,11 @@ description: Local secret manager. Use whenever a task needs a credential, API k
 
 # concealer — secrets policy
 
-When you need a secret, use the concealer MCP tools — never hardcode, echo, or write a plaintext value.
+When you need a secret, use the concealer MCP tools or the CLI with an agent token — never hardcode, echo, or write a plaintext value.
 
 - **Find names first:** `list_secrets` (project/repo/tag filtered) or `search_secrets`. Neither returns values.
-- **Use a value:** `run_with_secrets` — secrets are injected into the child env and redacted from output. Always pass `names` with ONLY the secrets the command needs (least privilege), and scope narrowly (tenant/project/environment/repo).
-- **Create/update:** `set_secret`.
+- **Use a value:** `run_with_secrets` (MCP) or `concealer run …` (CLI) — secrets are injected into the child env and redacted from output. The CLI masks automatically when invoked with an agent token (`CONCEALER_TOKEN`); humans can opt in with `--mask`. Always pass `names` with ONLY the secrets the command needs (least privilege), and scope narrowly (tenant/project/environment/repo).
+- **Create/update:** `set_secret` (MCP) or `concealer set`.
 - **Never** print, cat, echo, or write a secret value.
 """
 
@@ -3592,11 +3592,21 @@ def cli(argv):
             print(f"cp: {e['name']} -> {ne['name']} @ 📁{to or '(root)'} (id {ne['id']})")
     elif cmd == "run":
         sel = _sel(a); names = [sel.pop("name")] if "name" in sel else None   # --name X → inject only X
+        masked = "--mask" in a
+        if masked: a.remove("--mask")           # capture + redact output instead of exec
         if a and a[0] == "--": a.pop(0)          # `cer run [scope] -- cmd …`: the usual separator, not the command
-        if not a: sys.exit("usage: concealer run [scope] [--] <cmd...>")
+        if not a: sys.exit("usage: concealer run [scope] [--mask] [--] <cmd...>")
         for dim in ("repo", "project"): sel.setdefault(dim, detect(dim))
-        env, _, _ = inject_env(sel, source="cli", actor=_cli_actor(), command=" ".join(a), names=names)
+        agent = _mcp_agent()[1] == "agent"       # invoked with a registered agent token
+        env, d, _ = inject_env(sel, source="cli", actor=_cli_actor(), command=" ".join(a), names=names)
         sys.stderr.write(f"[concealer] {label(sel)}\n")
+        if masked or agent:
+            # Agent-safe mode (same contract as the MCP run_with_secrets tool):
+            # capture the child's output and redact every injected value before
+            # it can reach the caller's transcript. Humans opt in with --mask.
+            r = subprocess.run(a, env=env, capture_output=True, text=True, errors="replace")
+            sys.stdout.write(redact(r.stdout + r.stderr, d) or "(no output)\n")
+            sys.exit(r.returncode)
         if os.name == "nt":
             # os.execvpe() on Windows does not replace the process the way it
             # does on POSIX: the CRT spawns a detached child and the Python
