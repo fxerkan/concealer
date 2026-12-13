@@ -155,6 +155,16 @@ def test_cli():
         raise RuntimeError("list did not show the secret name")
     if DUMMY in lst:
         raise RuntimeError("SECURITY: list leaked the plaintext value (should be masked)")
+    # run/inject regression (Windows): os.execvpe() used to spawn a detached
+    # child that never ran, losing output and exit code entirely.
+    rr = subprocess.run(["concealer", "run", "--project", "ci", "--repo", "ci", "--env", "test",
+                         "--", "cmd", "/c", "echo WINCI=%WINCI_VALUE%"],
+                        env=ce, capture_output=True, text=True)
+    combined = rr.stdout + rr.stderr
+    if rr.returncode != 0 or "WINCI=" not in combined:
+        raise RuntimeError(f"run did not execute/inject: rc={rr.returncode} out={rr.stdout[-200:]!r} err={rr.stderr[-200:]!r}")
+    if DUMMY in combined:
+        raise RuntimeError("SECURITY: run output leaked the plaintext value (should be masked)")
     log("  set/get/list OK (get returns value to owner; list masks it)")
     return cli_tok, agent_tok
 
@@ -220,6 +230,11 @@ def test_mcp(agent_tok):
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
          "params": {"name": "list_secrets", "arguments": {}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+         "params": {"name": "run_with_secrets",
+                    "arguments": {"command": "echo WINCI=%WINCI_VALUE%",
+                                  "repo": "ci", "project": "ci", "environment": "test",
+                                  "names": ["winci"]}}},
     ]
     stdin = "".join(json.dumps(x) + "\n" for x in lines)
     r = subprocess.run(["concealer", "mcp"], input=stdin, env=env({"CONCEALER_TOKEN": agent_tok}),
@@ -246,6 +261,14 @@ def test_mcp(agent_tok):
     if DUMMY in call_text:
         raise RuntimeError("SECURITY: MCP list_secrets leaked the plaintext value")
     log("  MCP initialize + tools/list + list_secrets OK (name shown, value never)")
+    if 4 not in ids or "result" not in ids[4]:
+        raise RuntimeError(f"run_with_secrets had no response: {out[-600:]!r}")
+    run_text = json.dumps(ids[4])
+    if "WINCI=" not in run_text:
+        raise RuntimeError(f"run_with_secrets did not execute/inject: {run_text[-400:]!r}")
+    if DUMMY in run_text:
+        raise RuntimeError("SECURITY: MCP run_with_secrets leaked the plaintext value (should be masked)")
+    log("  MCP run_with_secrets OK (injected + executed, output masked)")
 
 
 # ---------- TUI ----------
