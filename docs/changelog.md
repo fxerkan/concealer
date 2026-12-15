@@ -17,6 +17,22 @@ What changed, release by release. Every detail is in
 
 ---
 
+## 1.2.3 — 2026-12-15
+
+### Passkeys: stored in the vault, used everywhere
+
+concealer now keeps passkeys. When a site adds one, the Chrome extension asks whether to save it in
+concealer; when a site asks for one, it lists the matching passkeys (favourites first). The phone app is
+a passkey provider too, on iOS 17+ and Android 14+. Passkeys from a FIDO CXF or Bitwarden export can be
+imported (web UI › Import passkeys, or `cer import-passkeys`). Only ES256 (P-256) keys, which nearly
+every site uses. [More →]({B}/mobile.html#passkeys)
+
+### Favourites, a tidier editor and popup
+
+Mark a sign-in with ♥ and it comes first in the extension and the app. The editor puts the values
+right after Name and Type, and no longer loses what you typed when you click outside it. The popup
+shows up to 10 fill buttons, keeps its header in place, and has ✏️ to open a record in the editor.
+
 ## 1.2.2 — 2026-11-18
 
 ### Chrome extension: saves your sign-ins

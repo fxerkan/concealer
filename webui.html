@@ -141,6 +141,11 @@ tr:last-child td{border-bottom:0}
 .modal .head{display:flex;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
 .modal .head h2{margin:0;font-size:18px}
 .modal .body{padding:20px 22px;max-height:70vh;overflow:auto}
+.modal .body #e_fields{margin-bottom:14px}
+.favbtn{font-size:20px;line-height:1;color:var(--mut);padding:4px 8px}
+.favbtn.on{color:var(--acc)}
+.modal.shake{animation:shake .32s}
+@keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
 .modal .foot{display:flex;gap:10px;justify-content:flex-end;padding:16px 22px;border-top:1px solid var(--line)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid .full{grid-column:1/-1}
 label.fld{display:block;margin-bottom:4px;color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
@@ -453,6 +458,7 @@ pre.code code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-hei
           <button class="b-new" data-i18n="new_secret" onclick="openEditor()">+ New Secret</button>
           <button class="b-scan" onclick="openScan()">🔎 <span data-i18n="scan_folder">Scan folder</span></button>
           <button class="gen" data-i18n="generate" onclick="openGen()">🎲 Generate</button>
+          <button class="ghost" onclick="pkImportOpen()" title="FIDO CXF / Bitwarden JSON">🔑 <span data-i18n="pk_import">Import passkeys</span></button>
           <button class="ghost" style="margin-left:auto" onclick="scColsMenu()">⚙ <span data-i18n="columns">Columns</span></button>
         </div>
       </div>
@@ -834,6 +840,8 @@ const I18N={
   move_to:"Koleksiyona taşı",copy_to:"Çoğalt (Duplicate)",coll_root:"(kök)",copied:"çoğaltıldı",moved:"taşındı",
   coll_none:"(yok)",coll_new:"yeni koleksiyon…",coll_pick:"Koleksiyon seç veya + ile yeni ekle",
   new_secret_title:"+ Yeni Sır",edit_title:"✏️ Düzenle",
+  pk_import:"Passkey içe aktar",pk_import_help:"FIDO CXF (Credential Exchange) veya Bitwarden JSON dışa aktarım dosyası seçin. Chrome ve LastPass passkey'leri dosyaya aktaramıyor; o sitelerde concealer ile yeni bir passkey ekleyin (eklenti siteye passkey eklerken 'concealer'a kaydet' seçeneğini sunar).",pk_import_done:(a,d,s)=>`${a} passkey eklendi · ${d} zaten vardı`+(s?` · ${s} desteklenmeyen anahtar atlandı`:''),
+  fav_tip:"Favori — otomatik doldurmada ve eklentide önce gösterilir",discard_q:"Kaydedilmemiş değişiklikler silinsin mi?",unsaved_hint:"Kaydedilmemiş değişiklik var — Kaydet ya da İptal",
   all_actions:"tüm eylemler",all_sources:"tüm kaynaklar",key_filter:"anahtar filtre",verify_chain:"🔗 Zincir doğrula",
   th_time:"Zaman (UTC)",th_source:"Kaynak",th_action:"Eylem",th_key:"Anahtar",th_detail:"Detay",
   th_actor:"Aktör",th_access:"Son Erişim",actor:"aktör",all:"Tümü",never:"—",
@@ -955,6 +963,8 @@ const I18N={
   move_to:"Move to collection",copy_to:"Duplicate",coll_root:"(root)",copied:"duplicated",moved:"moved",
   coll_none:"(none)",coll_new:"new collection…",coll_pick:"Pick a collection or add a new one with +",
   new_secret_title:"+ New Secret",edit_title:"✏️ Edit",
+  pk_import:"Import passkeys",pk_import_help:"Pick a FIDO CXF (Credential Exchange) or Bitwarden JSON export. Chrome and LastPass can't export passkeys to a file; add a new passkey on those sites with concealer instead (the extension offers 'Save in concealer' whenever a site adds a passkey).",pk_import_done:(a,d,s)=>`${a} passkeys added · ${d} already there`+(s?` · ${s} unsupported keys skipped`:''),
+  fav_tip:"Favourite — shown first in autofill and the extension",discard_q:"Discard unsaved changes?",unsaved_hint:"Unsaved changes — Save or Cancel",
   all_actions:"all actions",all_sources:"all sources",key_filter:"key filter",verify_chain:"🔗 Verify chain",
   th_time:"Time (UTC)",th_source:"Source",th_action:"Action",th_key:"Key",th_detail:"Detail",
   th_actor:"Actor",th_access:"Last access",actor:"actor",all:"All",never:"—",
@@ -1058,14 +1068,14 @@ function t(k,...a){ const v=I18N[LANG][k]; return typeof v==='function'?v(...a):
 // eylem/islem adlari icin GORUNUM cevirisi (audit tablosu + confirm-ops + stats + action filtresi).
 // Ham deger degismez (filtre/veri icin); yalnizca ekranda gosterilen etiket cevrilir.
 const ACTL={
- tr:{create:"oluştur",update:"güncelle",delete:"sil",reveal:"göster",copy:"kopyala",inject:"enjekte et",deploy:"dağıt",
+ tr:{fav:"favorile",unfav:"favoriden çıkar",passkey_create:"passkey oluştur",passkey_use:"passkey kullan",passkey_import:"passkey içe aktar",create:"oluştur",update:"güncelle",delete:"sil",reveal:"göster",copy:"kopyala",inject:"enjekte et",deploy:"dağıt",
    export:"dışa aktar",export_fail:"dışa aktarma başarısız",import:"içe aktar",lock:"kilitle",unlock:"kilidi aç",
    unlock_fail:"kilit açma başarısız",get:"getir",list:"listele",search:"ara",rotate:"döndür",scan:"tara",
    scan_import:"tarama içe aktarımı",leak_scan:"risk taraması",settings:"ayarlar",settings_fail:"ayar başarısız",
    init:"ilklendir",harden:"sıkılaştır",recover:"kurtar",recovery_regen:"kurtarma yenile",passwd:"parola değiştir",
    agent_register:"ajan kaydı",agent_revoke:"ajan iptali",inject_denied:"enjekte engellendi",get_denied:"erişim engellendi",
    backup:"yedek",backup_auto:"oto-yedek",backup_cfg:"yedek ayarı",backup_cfg_fail:"yedek ayarı başarısız"},
- en:{leak_scan:"leak scan",export_fail:"export failed",unlock_fail:"unlock failed",settings_fail:"settings failed",
+ en:{unfav:"unfavourite",passkey_create:"passkey create",passkey_use:"passkey use",passkey_import:"passkey import",leak_scan:"leak scan",export_fail:"export failed",unlock_fail:"unlock failed",settings_fail:"settings failed",
    scan_import:"scan import",recovery_regen:"recovery regen",agent_register:"agent register",agent_revoke:"agent revoke",
    backup:"backup",backup_auto:"auto-backup",backup_cfg:"backup settings",backup_cfg_fail:"backup settings failed",
    inject_denied:"inject blocked",get_denied:"access denied"}
@@ -1228,6 +1238,7 @@ function lockCountdown(secs){
 }
 async function lock(){ await fetch('/api/lock',{method:'POST'}); showLogin(); }
 function showLogin(){ clearInterval(idleTimer); stopAutofillPoll(); closeModal(); $('.menu').classList.remove('open'); $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pw').focus(); pkRefresh().then(o=>{ if(o.length&&new URLSearchParams(location.search).has('passkey'))passkeyUnlock(); }); history.replaceState({}, '', location.pathname); }
+const _DEEP_EDIT=new URLSearchParams(location.search).get('edit');   // extension ✏️ → ?edit=<id>, opened after unlock
 async function showApp(startSecs){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   TYPES=await (await api('/api/types')).json();
@@ -1241,6 +1252,7 @@ async function showApp(startSecs){
   idleLeft=(startSecs!=null?startSecs:IDLE); startIdle();
   _navlock=true; showTab('secrets'); _navlock=false;
   history.replaceState({app:1,tab:'secrets'}, '', '?v=secrets');   // uygulamanin taban gecmis girisi
+  if(_DEEP_EDIT && !window._deepUsed){ window._deepUsed=1; openEditor(_DEEP_EDIT); }   // once per page load
   policyNotifyCheck();   // arka planda: bildirimli policy ihlallerini badge'e say
   startAutofillPoll();   // arka planda: ajan otomatik-giris isteklerini onay modaliyla goster
 }
@@ -2366,30 +2378,44 @@ async function copyVal(id,name,field){ const e=await (await api('/api/secret/'+i
 function copyText(v,name,field){ doCopy(v); fetch('/api/copy',{method:'POST',body:JSON.stringify({key:name,field})}); }
 function doCopy(v){ navigator.clipboard.writeText(v).then(()=>{ toast(t('copied')); setTimeout(()=>navigator.clipboard.writeText('').catch(()=>{}),CLIP_CLEAR*1000); }).catch(()=>toast(t('copy_fail'))); }
 
+// Passkeys from a FIDO CXF or Bitwarden JSON export (Chrome / LastPass can't export passkeys to a file)
+function pkImportOpen(){
+  modal('🔑 '+t('pk_import'),`<p class="mut">${t('pk_import_help')}</p><input type="file" id="pk_file" accept=".json,application/json">`,
+    [{x:t('pk_import'),p:1,f:async()=>{
+      const f=$('#pk_file').files[0]; if(!f) return;
+      let data; try{ data=JSON.parse(await f.text()); }catch(e){ toast(t('json_bad')); return; }
+      const r=await (await api('/api/passkey/import',{method:'POST',body:JSON.stringify({data})})).json();
+      closeModal(); toast(t('pk_import_done',r.added,r.dupes,r.skipped)); loadSecrets(); }},
+     {x:t('cancel'),f:closeModal}]);
+}
 async function openEditor(id, preset){
   let e={name:'',type:'api_key',tenant:'',project:'',environment:'',repo:'',tags:[],url:'',notes:'',fields:{},collection:'',rotation:{}};
   window._editSec={}; window._editFmRaw={};
   if(id){ e=await (await api('/api/secret/'+id+'?reveal=1&intent=edit')).json(); const fv={}; window._editFmRaw=e.field_meta||{};
     Object.entries(e.fields).forEach(([k,f])=>{fv[k]=f.value??''; window._editSec[k]=f.secret!==false;}); e.fields=fv; }
   else if(preset){ Object.assign(e, preset); }
+  // order: identity → the secret values themselves → scope → url/tags/notes → collection/rotation
   const body=`<div class="grid">
-    <div class="field"><label class="fld">${t('fname')} *</label><input id="e_name" value="${esc(e.name)}" placeholder="OPENAI_API_KEY"></div>
+    <div class="field"><label class="fld">${t('fname')} *</label><div class="secretrow"><input id="e_name" value="${esc(e.name)}" placeholder="OPENAI_API_KEY">
+      <button type="button" id="e_fav" class="ghost favbtn ${e.fav?'on':''}" title="${t('fav_tip')}" onclick="this.textContent=this.classList.toggle('on')?'♥':'♡'">${e.fav?'♥':'♡'}</button></div></div>
     <div class="field"><label class="fld">${t('type')}</label><select id="e_type" onchange="renderFields()">${Object.keys(TYPES).map(x=>`<option ${x===e.type?'selected':''}>${x}</option>`).join('')}</select></div>
+    </div><label class="fld">${t('fields')}</label><div id="e_fields"></div><div class="grid">
     <div class="field"><label class="fld">${t('ften')}</label><input id="e_tenant" value="${esc(e.tenant)}"></div>
     <div class="field"><label class="fld">${t('fproj')}</label><input id="e_project" value="${esc(e.project)}"></div>
     <div class="field"><label class="fld">${t('fenv')}</label><input id="e_environment" value="${esc(e.environment)}"></div>
     <div class="field"><label class="fld">${t('frepo')}</label><input id="e_repo" value="${esc(e.repo)}"></div>
     <div class="field full"><label class="fld">${t('url')}</label><input id="e_url" value="${esc(e.url)}" placeholder="https://…"></div>
     <div class="field full"><label class="fld">${t('tags')}</label><input id="e_tags" value="${esc((e.tags||[]).join(', '))}" placeholder="ai, prod"></div>
+    <div class="field full"><label class="fld">${t('notes')}</label><textarea id="e_notes">${esc(e.notes)}</textarea></div>
     <div class="field full"><label class="fld">${t('collection')}</label>${collPicker('ecol', e.collection||'')}</div>
     <div class="field"><label class="fld">${t('rotation')} — ${t('rot_days')}</label><input id="e_rotdays" type="number" min="0" value="${esc(String((e.rotation||{}).every_days||''))}" placeholder="0 = ${t('rot_none')}"></div>
     <div class="field"><label class="fld">${t('rot_mode')}</label><select id="e_rotmode">
       <option value="generate" ${((e.rotation||{}).mode||'generate')==='generate'?'selected':''}>${t('rot_generate')}</option>
       <option value="manual" ${(e.rotation||{}).mode==='manual'?'selected':''}>${t('rot_manual')}</option></select></div>
-    </div><label class="fld">${t('fields')}</label><div id="e_fields"></div>
-    <div class="field"><label class="fld">${t('notes')}</label><textarea id="e_notes">${esc(e.notes)}</textarea></div>`;
-  modal(id?t('edit_title'):t('new_secret_title'),body,[{x:t('save'),p:1,f:()=>saveSecret(id)},{x:t('cancel'),f:closeModal}]);
+    </div>`;
+  modal(id?t('edit_title'):t('new_secret_title'),body,[{x:t('save'),p:1,f:()=>saveSecret(id)},{x:t('cancel'),f:()=>tryClose(true)}]);
   window._editFields=e.fields; window._editRotLast=(e.rotation||{}).last||''; renderFields();
+  guardModal();   // an outside click / Esc must not throw away typed values
 }
 function renderFields(){
   const type=$('#e_type').value,cont=$('#e_fields'),cur=window._editFields||{};
@@ -2398,8 +2424,8 @@ function renderFields(){
     const sec=window._editSec||{};
     cont.innerHTML=en.map(([k,v])=>kvRow(k,v,k in sec?sec[k]:fieldIsSecretName(k))).join('')+`<button class="ghost" onclick="addKv()">${t('add_field')}</button>`;
   }else{
-    const tmpl=TYPES[type].map(f=>f.name);
-    let html=TYPES[type].map(f=>fieldRow(f.name,f.secret,cur[f.name]??'')).join('');
+    const tmpl=TYPES[type].map(f=>f.name), urlish=f=>/url$/i.test(f.name);
+    let html=[...TYPES[type].filter(f=>!urlish(f)),...TYPES[type].filter(urlish)].map(f=>fieldRow(f.name,f.secret,cur[f.name]??'')).join('');
     // sablon disi mevcut alanlar (orn. CLI ile 'value' disi adla eklenmis) de gorunsun/kaydedilsin
     Object.keys(cur).filter(k=>!tmpl.includes(k)).forEach(k=>{ html+=fieldRow(k,fieldIsSecretName(k),cur[k]); });
     cont.innerHTML=html;
@@ -2439,7 +2465,7 @@ async function saveSecret(id){
   const b={name:$('#e_name').value.trim(),type,tenant:$('#e_tenant').value.trim(),project:$('#e_project').value.trim(),
     environment:$('#e_environment').value.trim(),repo:$('#e_repo').value.trim(),url:$('#e_url').value.trim(),
     notes:$('#e_notes').value,tags:$('#e_tags').value.split(',').map(s=>s.trim()).filter(Boolean),fields,field_meta:fm,
-    collection:collPickVal('ecol'),rotation};
+    collection:collPickVal('ecol'),rotation,fav:$('#e_fav').classList.contains('on')};
   if(!b.name){toast(t('name_req'));return;}
   if(id)await api('/api/secret/'+id,{method:'PUT',body:JSON.stringify(b)}); else await api('/api/secrets',{method:'POST',body:JSON.stringify(b)});
   closeModal(); toast(id?t('updated'):t('created')); refreshFilterOptions(); loadSecrets();
@@ -2679,8 +2705,8 @@ async function verifyChain(){
 function modal(title,bodyHtml,actions){
   const _wasModal = history.state && history.state.modal;   // ust uste modal — tek gecmis girisi yeter
   closeModal();
-  const ov=document.createElement('div'); ov.className='overlay'; ov.onclick=e=>{if(e.target===ov)closeModal();};
-  ov.innerHTML=`<div class="modal"><div class="head"><h2>${title}</h2><span style="flex:1"></span><button class="ghost" onclick="closeModal()">✕</button></div><div class="body">${bodyHtml}</div><div class="foot"></div></div>`;
+  const ov=document.createElement('div'); ov.className='overlay'; ov.onclick=e=>{if(e.target===ov)tryClose();};
+  ov.innerHTML=`<div class="modal"><div class="head"><h2>${title}</h2><span style="flex:1"></span><button class="ghost" onclick="tryClose(true)">✕</button></div><div class="body">${bodyHtml}</div><div class="foot"></div></div>`;
   document.body.appendChild(ov);
   const foot=ov.querySelector('.foot');
   (actions||[]).forEach(a=>{ const b=document.createElement('button'); b.textContent=a.x; if(a.p)b.className='primary'; if(a.c)b.className=a.c; if(a.id)b.id=a.id; if(a.dis)b.disabled=true; b.onclick=a.f; foot.appendChild(b); });
@@ -2688,13 +2714,25 @@ function modal(title,bodyHtml,actions){
   if(!_wasModal) history.pushState({app:1,tab:CURTAB,modal:1}, '', location.search);  // geri = modali kapat
 }
 function closeModal(){ if(window._ov){window._ov.remove();window._ov=null;} }
-document.addEventListener('keydown',e=>{ if(e.key==='Escape')closeModal(); });
+// Unsaved-edit guard: snapshot every input of the open modal; a stray outside click / Esc / Back on a
+// changed form keeps it open (shake + hint), an explicit ✕/Cancel asks before discarding.
+const _formSnap=ov=>[...ov.querySelectorAll('.body input,.body select,.body textarea')].map(i=>i.type==='checkbox'?i.checked:i.value).join('\u0000')+(ov.querySelector('.favbtn.on')?'♥':'');
+function guardModal(){ const ov=window._ov; if(ov) ov._snap=_formSnap(ov); }
+function modalDirty(){ const ov=window._ov; return !!(ov&&ov._snap!=null&&_formSnap(ov)!==ov._snap); }
+function tryClose(explicit){
+  if(!modalDirty()) return closeModal(), true;
+  if(explicit && confirm(t('discard_q'))) return closeModal(), true;
+  if(!explicit){ const m=window._ov.querySelector('.modal'); m.classList.remove('shake'); void m.offsetWidth; m.classList.add('shake'); toast(t('unsaved_hint')); }
+  return false;
+}
+window.addEventListener('beforeunload',e=>{ if(modalDirty()){ e.preventDefault(); e.returnValue=''; } });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')tryClose(); });
 // ---- tarayici geri/ileri: gezinme SPA icinde kalir; ASLA otomatik secret acmaz ----
 // Gecmis yalnizca aktif sekmeyi tasir. Secret degerleri sadece acik istekle (reveal=1)
 // yeniden cekilir; bir gorunumu geri getirmek deger sizdirmaz. Modal acikken geri once
 // onu kapatir, ileri asla bir secret-detay modalini kendiliginden yeniden acmaz.
 window.addEventListener('popstate', e=>{
-  if(window._ov){ closeModal(); return; }        // acik dialog: geri once onu kapatir, sekme degismez
+  if(window._ov){ if(!tryClose()) history.pushState({app:1,tab:CURTAB,modal:1}, '', location.search); return; }   // open dialog: Back closes it first (kept if it has unsaved edits)
   const st=e.state;
   if(!st || !st.app) return;                     // login oncesi giris — tarayici uygulamadan ciksin
   _navlock=true; showTab(st.tab||'secrets'); _navlock=false;

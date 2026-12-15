@@ -88,6 +88,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
   background:var(--ac);color:var(--ink);border:0;font-size:30px;line-height:56px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .frow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .frow input{flex:1}.frow .k{flex:0 0 38%}
+.favbtn{font-size:22px;line-height:1;color:var(--mut,#8a909b);padding:4px 8px}.favbtn.on{color:var(--acc,#ff4d4d)}
 .linkx{color:var(--ac2);background:0;border:0;font-size:14px;padding:6px 2px}
 .kv{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:8px}
 .kv .kk{color:var(--mut);font-size:12px}.kv .vv{font-family:ui-monospace,Menlo,monospace;word-break:break-all;margin-top:3px}
@@ -149,7 +150,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <div id="s-msg" class="msg"></div>
     <p class="small">The host must be running the <b>concealer service</b> (or <b>concealer lan</b>). Values are end‑to‑end encrypted with your master password; they never travel in plaintext.</p>
   </div>
-  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.2</span></div>
+  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.3</span></div>
 </section>
 
 <!-- UNLOCK: local bundle exists, offline capable -->
@@ -169,7 +170,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
       <button class="btn sec" id="u-reset">Use a different host…</button>
     </div>
   </div>
-  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.2</span></div>
+  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.3</span></div>
 </section>
 
 <!-- VAULT: list -->
@@ -239,7 +240,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <button class="btn sec" id="set-rate">★ Rate concealer</button>
     <button class="btn sec" id="set-support">Support &amp; feedback</button>
     </div>
-    <div class="foot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.2</span></div>
+    <div class="foot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.3</span></div>
   </div>
 </section>
 
@@ -267,9 +268,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <span class="brand" id="e-title">Secret</span>
   </header>
   <div class="pad">
-    <label>Name</label><input id="e-name" autocapitalize="off">
+    <label>Name</label><div class="frow"><input id="e-name" autocapitalize="off"><button class="linkx favbtn" id="e-fav" aria-label="favourite" title="Favourite — shown first in autofill">♡</button></div>
     <label>Type</label>
     <select id="e-type"><!-- populated from TYPES at load --></select>
+    <label>Fields</label>
+    <div id="e-fields"></div>
+    <button class="linkx" id="e-addfield">+ add field</button>
     <div class="frow" style="margin-top:12px;gap:8px">
       <div style="flex:1"><label>Project</label><input id="e-project" autocapitalize="off"></div>
       <div style="flex:1"><label>Environment</label><input id="e-environment" autocapitalize="off"></div>
@@ -278,11 +282,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
       <div style="flex:1"><label>Tenant</label><input id="e-tenant" autocapitalize="off"></div>
       <div style="flex:1"><label>Repo</label><input id="e-repo" autocapitalize="off"></div>
     </div>
-    <label>Fields</label>
-    <div id="e-fields"></div>
-    <button class="linkx" id="e-addfield">+ add field</button>
-    <label>Tags (comma‑separated)</label><input id="e-tags" autocapitalize="off">
     <label>URL</label><input id="e-url" inputmode="url" autocapitalize="off">
+    <label>Tags (comma‑separated)</label><input id="e-tags" autocapitalize="off">
     <label>Notes</label><textarea id="e-notes" rows="2"></textarea>
     <div id="e-msg" class="msg"></div>
   </div>
@@ -339,7 +340,7 @@ const COPY = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke
 const CHECK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 // type templates — mirror the host's TYPES: {type:[[field, isSecret], ...]}. Used for the type list,
 // auto-created fields on a new secret, and per-field masking.
-const TYPES = {"api_key":[["value",true]],"access_token":[["token",true],["refresh_token",true],["expires",false],["scopes",false]],"oauth":[["client_id",false],["client_secret",true],["auth_url",false],["token_url",false],["scopes",false]],"jwt":[["token",true],["issuer",false],["audience",false],["expires",false]],"ssh_key":[["private_key",true],["public_key",false],["passphrase",true],["host",false],["user",false]],"certificate":[["certificate",false],["private_key",true],["chain",false],["expires",false]],"database":[["host",false],["port",false],["database",false],["schema",false],["username",false],["password",true],["auth_type",false],["jdbc_url",true]],"server":[["host",false],["port",false],["username",false],["password",true],["ssh_key",true]],"website":[["web_url",false],["username",false],["password",true]],"login":[["web_url",false],["username",false],["password",true],["totp",true]],"pin":[["pin",true],["label",false]],"wifi":[["ssid",false],["password",true],["security",false]],"membership":[["provider",false],["member_id",false],["password",true]],"secure_note":[["note",true]],"custom":[]};
+const TYPES = {"api_key":[["value",true]],"access_token":[["token",true],["refresh_token",true],["expires",false],["scopes",false]],"oauth":[["client_id",false],["client_secret",true],["auth_url",false],["token_url",false],["scopes",false]],"jwt":[["token",true],["issuer",false],["audience",false],["expires",false]],"ssh_key":[["private_key",true],["public_key",false],["passphrase",true],["host",false],["user",false]],"certificate":[["certificate",false],["private_key",true],["chain",false],["expires",false]],"database":[["host",false],["port",false],["database",false],["schema",false],["username",false],["password",true],["auth_type",false],["jdbc_url",true]],"server":[["host",false],["port",false],["username",false],["password",true],["ssh_key",true]],"website":[["web_url",false],["username",false],["password",true]],"login":[["web_url",false],["username",false],["password",true],["totp",true]],"pin":[["pin",true],["label",false]],"wifi":[["ssid",false],["password",true],["security",false]],"membership":[["provider",false],["member_id",false],["password",true]],"secure_note":[["note",true]],"passkey":[["username",false],["private_key",true],["rp_id",false],["credential_id",false],["user_handle",false],["user_display",false]],"custom":[]};
 const TYPE_NAMES = Object.keys(TYPES);
 // which fields hold secret values (masked by default) — field_meta override → type template → name heuristic
 const SECRET_RE = /(pass|secret|token|key|pat|private|credential|value|apikey|access|seed|salt|pin|cvv)/i;
@@ -352,8 +353,9 @@ function isSecretField(rec, fname){
 }
 $("e-type").innerHTML = TYPE_NAMES.map(t => `<option>${t}</option>`).join("");   // full type list, from the host
 // when the type changes: if the form is still empty, drop in that type's field template; otherwise add any missing template fields
+const urlLast = a => [...a.filter(x => !/url$/i.test(x[0])), ...a.filter(x => /url$/i.test(x[0]))];   // credentials first, like the web UI
 function applyTemplate(type){
-  const tpl = TYPES[type] || [], rows = [...$("e-fields").children];
+  const tpl = urlLast(TYPES[type] || []), rows = [...$("e-fields").children];
   const allEmpty = rows.every(r => !r.querySelector(".v").value.trim());
   if(allEmpty){
     $("e-fields").innerHTML = "";
@@ -402,7 +404,7 @@ async function decryptBundle(bytes, pw){
   const plain = await d.decrypt(bytes, "uint8array");
   return JSON.parse(new TextDecoder().decode(plain)).secrets || [];
 }
-async function persist(){ if(S.demo) return; const bytes = await encryptBundle(S.secrets, S.pw); LS.set("bundle", b64enc(bytes)); S.rev=String(Date.now()); LS.set("rev", S.rev); shareState(); }
+async function persist(){ if(S.demo) return; const bytes = await encryptBundle(S.secrets, S.pw); LS.set("bundle", b64enc(bytes)); S.rev=String(Date.now()); LS.set("rev", S.rev); shareState(); pkIndex(); }
 // The Android autofill screen is a second WebView on the same storage: when it saved a sign-in, adopt
 // that bundle before this (older) in-memory copy gets persisted over it.
 async function adoptNewer(){
@@ -531,7 +533,8 @@ $("s-demo").onclick = enterDemo;
 
 // ---- unlock (offline) ----
 async function unlockWith(pw){ S.secrets = await decryptBundle(b64dec(LS.get("bundle")), pw); S.pw=pw; S.demo=false; S.rev=LS.get("rev")||""; flash($("u-msg"),"");
-  S.af && S.af.mode==="save" ? afSaveForm() : openList(); }
+  if(S.af && S.af.mode.startsWith("pk-")) return pkStart();
+  pkIndex(); S.af && S.af.mode==="save" ? afSaveForm() : openList(); }
 $("u-go").onclick = async () => {
   const pw=$("u-pw").value; if(!pw){ flash($("u-msg"),"Enter your master password."); focusPw(); return; }
   try{ await unlockWith(pw); }
@@ -593,7 +596,7 @@ function refreshFilters(){    // populate the type filter with the types actuall
 }
 $("l-q").oninput = renderList; $("l-filter").onchange = renderList; $("l-sort").onchange = renderList;
 function renderList(){
-  if(S.af) return afRenderList();
+  if(S.af) return S.af.mode==="pk-get" ? pkRenderList() : afRenderList();
   const q=$("l-q").value.toLowerCase().trim(), ft=$("l-filter").value, sort=$("l-sort").value;
   let rows = live(S.secrets);
   if(ft) rows = rows.filter(e => (e.type||"api_key")===ft);
@@ -628,9 +631,18 @@ $("u-cancel").onclick = $("l-cancel").onclick = () => AF.done();
 // Group (the same encrypted bundle as localStorage + display flags). Never from the fill screen itself.
 function shareState(){
   if(S.af || !AF || platform()!=="ios") return;
-  AF.share({state: JSON.stringify(Object.fromEntries(["bundle","rev","theme","bio","idle"].map(k => [k, LS.get(k)])))}).catch(()=>{});
+  AF.share({state: stateJson()}).catch(()=>{});
 }
-document.addEventListener("visibilitychange", () => { if(document.hidden) shareState(); });
+const stateJson = () => JSON.stringify(Object.fromEntries(["bundle","rev","theme","bio","idle"].map(k => [k, LS.get(k)])));
+// iOS: a passkey saved by the AutoFill extension lands in the App Group first; adopt it before mirroring back
+async function pullShared(){
+  if(S.af || !AF || !AF.shared || platform()!=="ios") return;
+  try{
+    const st = JSON.parse((await AF.shared()).state || "{}");
+    if(st.bundle && +(st.rev||0) > +(LS.get("rev")||0)){ LS.set("bundle", st.bundle); LS.set("rev", st.rev); await adoptNewer(); }
+  }catch{}
+}
+document.addEventListener("visibilitychange", () => { document.hidden ? shareState() : pullShared(); });
 async function afProbe(){ try{ const r = AF && await AF.context(); if(r && r.mode) S.af = r; }catch{} }
 const hostOf = u => { try{ return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? u : "https://"+u).hostname.toLowerCase(); }catch{ return ""; } };
 const regDom = h => /^[\d.]+$/.test(h) ? h : h.split(".").slice(-2).join(".");   // ponytail: last two labels; misses co.uk-style suffixes
@@ -649,7 +661,7 @@ function afRenderList(){
   const q=$("l-q").value.toLowerCase().trim();
   let rows = live(S.secrets).filter(e => afPass(e) || afUser(e));
   if(q) rows = rows.filter(e => (e.name+" "+(e.url||"")+" "+afUser(e)+" "+(e.tags||[]).join(" ")).toLowerCase().includes(q));
-  rows = rows.map(e => [afMatch(e), e]).sort((x,y) => (y[0]-x[0]) || (x[1].name||"").localeCompare(y[1].name||""));
+  rows = rows.map(e => [afMatch(e), e]).sort((x,y) => (y[0]-x[0]) || (!!y[1].fav - !!x[1].fav) || (x[1].name||"").localeCompare(y[1].name||""));   // site match, then ♥
   const site = S.af.domain || S.af.pkg || "this app";
   $("l-foot").textContent = "Tap a sign-in to fill it into " + site;
   $("l-empty").style.display = rows.length ? "none" : "block";
@@ -676,6 +688,106 @@ function afSaveForm(){
       fields:{web_url:site, username:a.username||"", password:a.password||"", totp:""}});
     $("e-title").textContent = "Save sign-in";
   }
+}
+// ---- passkeys: the same authenticator as the browser extension (ES256, "none" attestation, sign count 0).
+// The native side (iOS AutoFill extension / Android Credential Manager service) only relays the request
+// and the result; keys are made and used here with WebCrypto, after the owner unlocked the vault.
+const te = new TextEncoder();
+const b64u = b => b64enc(new Uint8Array(b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64u = s => b64dec(s.replace(/-/g,"+").replace(/_/g,"/"));
+const cat = (...a) => { const out = new Uint8Array(a.reduce((n,x) => n+x.length, 0)); let o=0; for(const x of a){ out.set(x,o); o+=x.length; } return out; };
+const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+function cbor(v){   // just what attestation needs: ints, text, bytes, maps (caller passes canonical key order)
+  const head = (mt,n) => new Uint8Array(n<24 ? [mt<<5|n] : n<256 ? [mt<<5|24,n] : [mt<<5|25,n>>8,n&255]);
+  if(typeof v==="number") return v>=0 ? head(0,v) : head(1,-1-v);
+  if(typeof v==="string"){ const b=te.encode(v); return cat(head(3,b.length), b); }
+  if(v instanceof Uint8Array) return cat(head(2,v.length), v);
+  return cat(head(5,v.size), ...[...v].flatMap(([k,x]) => [cbor(k), cbor(x)]));
+}
+function derSig(raw){   // WebCrypto gives r||s; WebAuthn wants ASN.1 DER
+  const int = x => { let i=0; while(i<x.length-1 && x[i]===0) i++; x=x.slice(i); if(x[0]&0x80) x=cat([0],x); return cat([2,x.length],x); };
+  const r=int(raw.slice(0,32)), s=int(raw.slice(32));
+  return cat([0x30, r.length+s.length], r, s);
+}
+// rp must be the caller's host or a parent of it, and not above its registrable domain (mirrors pk_rp_ok).
+// Only browser callers have a web origin; iOS checks the rp itself, native apps get an apk-key-hash origin.
+function pkRpOk(){
+  const a=S.af; if(!/^https?:/.test(a.origin||"")) return true;
+  let u; try{ u=new URL(a.origin); }catch{ return false; }
+  const host=u.hostname, dom=regDom(host), rp=a.rp||"";
+  if(!(u.protocol==="https:" || host==="localhost")) return false;
+  return !!rp && (host===rp || host.endsWith("."+rp)) && (rp===dom || rp.endsWith("."+dom));
+}
+const pkRows = () => live(S.secrets).filter(e => e.type==="passkey" && (e.fields||{}).rp_id===S.af.rp
+  && (!(S.af.allow||[]).length || S.af.allow.includes(e.fields.credential_id)));
+// clientDataJSON: browsers (and iOS) hash their own and hand us the hash; for a native Android app we build it
+async function pkClient(type){
+  if(S.af.clientDataHash) return [unb64u(S.af.clientDataHash), te.encode("{}")];
+  const cd = te.encode(JSON.stringify({type, challenge:S.af.challenge, origin:S.af.origin, crossOrigin:false}));
+  return [await sha256(cd), cd];
+}
+const pkFail = msg => AF.pkDone({op: S.af.mode==="pk-create" ? "create" : "get", error: msg});
+function pkRenderList(){
+  const rows = pkRows().sort((x,y) => (!!y.fav - !!x.fav) || (x.name||"").localeCompare(y.name||""));
+  $("l-foot").textContent = "Sign in to " + S.af.rp + " with a passkey";
+  $("l-empty").style.display = rows.length ? "none" : "block";
+  $("l-empty").textContent = "No concealer passkey for " + S.af.rp + ".";
+  $("l-rows").innerHTML = rows.map(e => `<div class="card" data-i="${S.secrets.indexOf(e)}">
+      <div class="crow"><span class="nm">${e.fav?"♥ ":""}${esc(e.fields.username||e.fields.user_display||e.name||"passkey")}</span><span class="type-badge t-passkey">passkey</span></div>
+      <div class="sc">${esc(e.name||"")}</div></div>`).join("");
+  [...$("l-rows").children].forEach(c => c.onclick = () => pkGet(S.secrets[+c.dataset.i]));
+}
+async function pkGet(e){
+  try{
+    const f=e.fields, [hash, cd] = await pkClient("webauthn.get");
+    const key = await crypto.subtle.importKey("pkcs8", unb64u(f.private_key), {name:"ECDSA", namedCurve:"P-256"}, false, ["sign"]);
+    const authData = cat(await sha256(te.encode(S.af.rp)), [0x1d], [0,0,0,0]);   // UP | UV | BE | BS
+    const sig = derSig(new Uint8Array(await crypto.subtle.sign({name:"ECDSA", hash:"SHA-256"}, key, cat(authData, hash))));
+    const r = {op:"get", credentialId:f.credential_id, authenticatorData:b64u(authData), signature:b64u(sig), userHandle:f.user_handle||""};
+    r.json = JSON.stringify({id:r.credentialId, rawId:r.credentialId, type:"public-key", authenticatorAttachment:"platform",
+      clientExtensionResults:{}, response:{clientDataJSON:b64u(cd), authenticatorData:r.authenticatorData, signature:r.signature, userHandle:r.userHandle}});
+    await AF.pkDone(r);
+  }catch(err){ flash($("l-msg"), "Couldn't sign in: " + ((err && err.message) || err)); }
+}
+async function pkCreate(){
+  const a=S.af, u=a.user||{};
+  if(live(S.secrets).some(e => e.type==="passkey" && e.fields.rp_id===a.rp && (a.exclude||[]).includes(e.fields.credential_id)))
+    return pkFail("This account already has a concealer passkey here.");
+  const kp = await crypto.subtle.generateKey({name:"ECDSA", namedCurve:"P-256"}, true, ["sign","verify"]);
+  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey));
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey));
+  const credId = crypto.getRandomValues(new Uint8Array(16)), [, cd] = await pkClient("webauthn.create");
+  const cose = cbor(new Map([[1,2],[3,-7],[-1,1],[-2,pub.slice(1,33)],[-3,pub.slice(33)]]));
+  // flags: UP | UV (the owner just unlocked the vault) | BE | BS (synced) | AT
+  const authData = cat(await sha256(te.encode(a.rp)), [0x5d], [0,0,0,0], new Uint8Array(16), [0,credId.length], credId, cose);
+  const t = nowIso();
+  S.secrets.push({id:newId(), name:`${a.rp} passkey`+(u.name?` (${u.name})`:""), type:"passkey", tenant:"*", project:"", environment:"", repo:"",
+    tags:["passkey"], url:"https://"+a.rp, notes:"", field_meta:{}, collection:"", rotation:{}, env_alias:"", deleted:"", created:t, updated:t,
+    fields:{username:u.name||"", private_key:b64u(pkcs8), rp_id:a.rp, credential_id:b64u(credId), user_handle:u.id||"", user_display:u.displayName||""}});
+  await persist();
+  const r = {op:"create", credentialId:b64u(credId), attestationObject:b64u(cbor(new Map([["fmt","none"],["attStmt",new Map()],["authData",authData]]))),
+    rp:a.rp, user:u.name||"", userHandle:u.id||"", state:stateJson()};
+  r.json = JSON.stringify({id:r.credentialId, rawId:r.credentialId, type:"public-key", authenticatorAttachment:"platform",
+    clientExtensionResults:{credProps:{rk:true}}, response:{clientDataJSON:b64u(cd), attestationObject:r.attestationObject,
+      authenticatorData:b64u(authData), publicKey:b64u(spki), publicKeyAlgorithm:-7, transports:["internal","hybrid"]}});
+  await AF.pkDone(r);
+}
+// after unlock inside a passkey request: create right away (the user already picked concealer), or list / use the picked one
+function pkStart(){
+  if(!pkRpOk()) return pkFail("This passkey isn't for this site.");
+  if(S.af.mode==="pk-create") return pkCreate().catch(err => pkFail(String((err && err.message) || err)));
+  const pick = S.af.pick && pkRows().find(e => e.id===S.af.pick);
+  if(pick) return pkGet(pick);
+  openList();
+}
+// the OS lists concealer for a site only when it knows there is a passkey for it: iOS keeps the identities
+// (rp, user name, credential id; no keys), Android just the rp ids
+function pkIndex(){
+  if(S.af || S.demo || !AF || !AF.identities) return;
+  const list = live(S.secrets).filter(e => e.type==="passkey" && (e.fields||{}).rp_id).map(e =>
+    ({id:e.id, rp:e.fields.rp_id, user:e.fields.username||e.fields.user_display||"", cred:e.fields.credential_id||"", handle:e.fields.user_handle||""}));
+  AF.identities({list}).catch(()=>{});
 }
 $("l-settings").onclick = openSettings;
 let pendingSync = null;
@@ -837,7 +949,7 @@ function fieldRow(k,v,sec){
 }
 $("e-addfield").onclick = () => $("e-fields").appendChild(fieldRow("","",false));
 $("e-type").onchange = () => applyTemplate($("e-type").value);
-$("e-back").onclick = () => S.af ? AF.done() : (S.editing>=0 ? openDetail(S.editing) : openList());
+$("e-back").onclick = () => { if(!editLeaveOk()) return; S.af ? AF.done() : (S.editing>=0 ? openDetail(S.editing) : openList()); };
 function openEdit(i, preset){
   S.editing = i;
   const e = i>=0 ? S.secrets[i] : (preset || {name:"",type:"api_key",tags:[],url:"",notes:"",fields:{}});
@@ -846,12 +958,17 @@ function openEdit(i, preset){
   DIMS.forEach(k=> $("e-"+k).value = e[k]||"");
   $("e-tags").value=(e.tags||[]).join(", "); $("e-url").value=e.url||""; $("e-notes").value=e.notes||"";
   const f=$("e-fields"); f.innerHTML="";
-  const entries=Object.entries(e.fields||{});
+  const entries=urlLast(Object.entries(e.fields||{}));
+  $("e-fav").classList.toggle("on", !!e.fav); $("e-fav").textContent = e.fav ? "♥" : "♡";
   if(entries.length) entries.forEach(([k,v])=> f.appendChild(fieldRow(k,v, isSecretField(e,k))));
   else applyTemplate(e.type||"api_key");   // new secret → auto-create the type's field template
   $("e-del").style.display = i>=0? "flex":"none";
-  flash($("e-msg"),""); show("edit");
+  flash($("e-msg"),""); show("edit"); S.editSnap = editSnap();
 }
+// unsaved-edit guard: leaving the editor with changes asks first (Back button, Android back, edge swipe)
+const editSnap = () => [...$("v-edit").querySelectorAll("input,select,textarea")].map(x => x.value).join("\u0000") + $("e-fav").className;
+const editLeaveOk = () => curView() !== "edit" || S.editSnap === editSnap() || confirm("Discard unsaved changes?");
+$("e-fav").onclick = () => { const on = $("e-fav").classList.toggle("on"); $("e-fav").textContent = on ? "♥" : "♡"; };
 $("e-save").onclick = async () => {
   const name=$("e-name").value.trim(); if(!name){ flash($("e-msg"),"Name is required."); return; }
   const fields={}; [...$("e-fields").children].forEach(r=>{
@@ -864,6 +981,7 @@ $("e-save").onclick = async () => {
   e.name=name; e.type=$("e-type").value; DIMS.forEach(k=> e[k]=$("e-"+k).value.trim());
   e.fields=fields; e.tags=tags; e.url=$("e-url").value.trim(); e.notes=$("e-notes").value;
   e.field_meta=e.field_meta||{}; e.collection=e.collection||""; e.rotation=e.rotation||{}; e.env_alias=e.env_alias||"";
+  if($("e-fav").classList.contains("on")) e.fav=true; else delete e.fav;   // stored only when set, like the desktop app
   e.deleted=""; e.updated=nowIso();
   if(i<0) S.secrets.push(e);
   await persist();
@@ -912,7 +1030,7 @@ function boot(){
   if(LS.get("bundle")){ showUnlock(); }
   else { showSetup(false); }
 }
-Promise.all([bioProbe(), afProbe()]).then(boot);
+Promise.all([bioProbe(), afProbe()]).then(pullShared).then(boot);
 
 // ---- Android hardware/gesture back: navigate to the previous screen instead of closing the app ----
 function curView(){ return views.find(v => $("v-"+v).classList.contains("on")); }
@@ -921,7 +1039,7 @@ function goBack(){
   if($("modal").style.display === "flex"){ $("modal").style.display="none"; return; }
   switch(curView()){
     case "detail":  openList(); break;
-    case "edit":    (S.editing>=0 ? openDetail(S.editing) : openList()); break;
+    case "edit":    if(editLeaveOk()) (S.editing>=0 ? openDetail(S.editing) : openList()); break;
     case "settings":renderList(); show("list"); break;
     case "conflict":pendingSync=null; openList(); break;
     case "setup":   if(LS.get("bundle")){ stopScan(); (S.pw&&S.secrets.length) ? (renderList(),show("list")) : showUnlock(false); }

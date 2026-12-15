@@ -95,6 +95,8 @@ public class AutofillPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "enable", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "context", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shared", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "identities", returnType: CAPPluginReturnPromise),
     ]
     @objc func status(_ call: CAPPluginCall) {
         ASCredentialIdentityStore.shared.getState { st in call.resolve(["supported": true, "enabled": st.isEnabled]) }
@@ -113,6 +115,27 @@ public class AutofillPlugin: CAPPlugin, CAPBridgedPlugin {
         else { return call.reject("no app group", "failed") }
         do { try Data(state.utf8).write(to: dir.appendingPathComponent("state.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); call.resolve() }
         catch { call.reject(error.localizedDescription, "failed") }
+    }
+    // the App Group copy, which the AutoFill extension rewrites after saving a new passkey
+    @objc func shared(_ call: CAPPluginCall) {
+        let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id)
+        call.resolve(["state": dir.flatMap { try? String(contentsOf: $0.appendingPathComponent("state.json"), encoding: .utf8) } ?? ""])
+    }
+    // passkey identities (rp, user name, credential id, user handle; never keys) so the system sheet offers concealer
+    @objc func identities(_ call: CAPPluginCall) {
+        guard #available(iOS 17.0, *) else { return call.resolve() }
+        func unb64u(_ s: String) -> Data {
+            var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            while t.count % 4 != 0 { t += "=" }
+            return Data(base64Encoded: t) ?? Data()
+        }
+        let ids: [ASCredentialIdentity] = (call.getArray("list") as? [[String: Any]] ?? []).compactMap { e in
+            let g = { (k: String) in e[k] as? String ?? "" }
+            guard !g("rp").isEmpty, !g("cred").isEmpty else { return nil }
+            return ASPasskeyCredentialIdentity(relyingPartyIdentifier: g("rp"), userName: g("user"), credentialID: unb64u(g("cred")),
+                                               userHandle: unb64u(g("handle")), recordIdentifier: g("id"))
+        }
+        ASCredentialIdentityStore.shared.replaceCredentialIdentities(ids) { _, _ in call.resolve() }
     }
 }
 
