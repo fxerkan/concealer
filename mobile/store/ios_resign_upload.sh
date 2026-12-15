@@ -55,6 +55,9 @@ security import "$W/dist.p12" -k "$KC" -P kc -T /usr/bin/codesign -T /usr/bin/se
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k cerbuild "$KC" >/dev/null
 security list-keychains -d user -s "$KC" $ORIG
 security find-identity -v -p codesigning "$KC" | grep -i distribution
+# Sign by SHA-1, not by name: the name's non-ASCII letters (Ç, İ) don't survive every runner's locale.
+IDENT=$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution/{print $2; exit}')
+[ -n "$IDENT" ] || { echo "no distribution identity in the temp keychain"; exit 1; }
 
 # Re-sign + package.
 rm -rf "$W/Payload"; mkdir -p "$W/Payload"
