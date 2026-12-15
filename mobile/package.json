@@ -1,6 +1,6 @@
 {
   "name": "concealer-mobile",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "private": true,
   "description": "concealer mobile app (iOS + Android) — offline vault open with the master password + bidirectional sync with the host.",
   "scripts": {

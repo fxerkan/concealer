@@ -17,8 +17,12 @@
 :root[data-theme="matrix"] body{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-shadow:0 0 2px rgba(57,255,20,.25)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}   /* id selectors below outrank the UA hidden rule */
-body{width:420px;margin:0;background:var(--bg);color:var(--txt);
+/* Chrome caps a popup at 600px: keep the whole page inside it (no outer scrollbar), header fixed,
+   only the secret list scrolls */
+html{overflow:hidden}
+body{width:420px;max-height:600px;margin:0;background:var(--bg);color:var(--txt);display:flex;flex-direction:column;
   font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body>header,body>.status,body>.verwarn{flex:0 0 auto}
 
 /* thin, in-app scrollbar */
 *{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
@@ -56,10 +60,16 @@ input,select{width:100%;background:var(--panel);border:1px solid var(--line2);co
   border-radius:8px;padding:8px 10px;font-size:13px;outline:none}
 input:focus,select:focus{border-color:var(--acc)}
 #unlock input{flex:1}
-#search{margin-bottom:8px}
-#rows{max-height:420px;overflow:auto}
+#list{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+#search{margin-bottom:8px;flex:0 0 auto}
+#rows{overflow:auto;min-height:0;flex:1 1 auto}
 
 .item{margin-bottom:5px}
+.item:nth-child(even) .row{background:linear-gradient(var(--zebra),var(--zebra)),var(--panel)}
+.item:nth-child(even) .row:hover{background:var(--panel2)}
+.row .fav,.row .ico{width:24px;height:24px;font-size:13px;padding:2px;color:var(--mut)}
+.row .fav{opacity:.45} .row:hover .fav,.row .fav.on{opacity:1}
+.fav.on{color:var(--acc)!important}
 .row{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);
   border-radius:8px;cursor:pointer;background:var(--panel)}
 .row:hover{border-color:var(--acc);background:var(--panel2)}
@@ -145,6 +155,18 @@ button.ok{color:var(--ok);border-color:var(--ok)}
 .afcard.warn{border-color:var(--bad)}
 .afcard.warn .afs{color:var(--bad)}
 
-#fillpage{margin-bottom:9px;display:flex;flex-direction:column;gap:6px}
+#fillpage{margin-bottom:9px;display:flex;flex-direction:column;gap:0;flex:0 0 auto;max-height:236px;overflow:auto;
+  border:1px solid var(--acc);border-radius:9px}
+/* fill rows: left-aligned, zebra in two accent tones so neighbouring accounts are easy to tell apart */
+.fillrow{display:flex;align-items:center;gap:2px;padding-right:4px;background:color-mix(in srgb,var(--acc) 22%,var(--panel))}
+.fillrow:nth-child(even){background:color-mix(in srgb,var(--acc) 10%,var(--panel))}
+.fillrow:hover{background:color-mix(in srgb,var(--acc) 36%,var(--panel))}
+.fillbtn{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px;text-align:left;border:none;background:none;
+  border-radius:0;padding:8px 10px;color:var(--txt)}
+.fillbtn span{color:var(--acc2);font-weight:700}
+.fillbtn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fillbtn i{font-style:normal;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.fillrow .ico{width:24px;height:24px;font-size:13px;padding:2px;flex:0 0 auto}
+.fillrow .fav{color:var(--mut)}
 #fillpage[hidden]{display:none}
 .bio-ic{vertical-align:-3px;margin-right:6px;color:var(--acc)}

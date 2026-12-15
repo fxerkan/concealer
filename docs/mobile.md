@@ -56,6 +56,15 @@ service** turned on in its settings.
 
 ![Fill with concealer → pick a sign-in → filled (frames from the film)]({B}/assets/new/android-autofill.jpg)
 
+## Passkeys
+
+The app is also a passkey provider: turn on concealer in **Settings › General › AutoFill & Passwords**
+(iOS 17+) or **Settings › Passwords, passkeys & accounts** (Android 14+). When a site or app adds a
+passkey, pick concealer, unlock, and it is saved in the vault. When one asks you to sign in, concealer
+is offered for the sites it has a passkey for. The key is used inside the app after you unlock and never
+leaves it; the phone only keeps the site name (and on iOS the account name) so it can offer concealer.
+New passkeys reach the desktop vault with the next sync.
+
 ## Security
 
 At rest the phone keeps only the vault bundle encrypted with your master password. Decrypted

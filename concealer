@@ -23,7 +23,7 @@ if sys.platform.startswith("win"):
         try: _s.reconfigure(encoding="utf-8")
         except Exception: pass
 
-VERSION = "1.2.2"   # tracks the public mobile-app release; semver from here on
+VERSION = "1.2.3"   # tracks the public mobile-app release; semver from here on
 BASE = os.path.dirname(os.path.realpath(__file__))
 def _default_home():
     # Repo checkout: vault lives next to the script → keep BASE (don't break existing installs).
@@ -194,6 +194,9 @@ TYPES = {
     "wifi":        [("ssid", "plain"), ("password", "secret"), ("security", "plain")],
     "membership":  [("provider", "plain"), ("member_id", "plain"), ("password", "secret")],
     "secure_note": [("note", "secret")],
+    # WebAuthn passkey (ES256). The extension signs with it; the key goes vault → extension worker only.
+    "passkey":  [("username", "plain"), ("private_key", "secret"), ("rp_id", "plain"),
+                 ("credential_id", "plain"), ("user_handle", "plain"), ("user_display", "plain")],
     "custom":   [],   # free-form fields
 }
 _SECRETY = re.compile(r"pass|secret|token|value|key|credential|apikey", re.I)
@@ -312,6 +315,11 @@ def norm(e):
     e.setdefault("deleted", "")      # tombstone timestamp ("" = live); kept for cross-device deletion sync
     return e
 
+def set_fav(e, on):
+    """Favourite flag: kept only when true, so unflagged records keep the pre-1.2.3 shape."""
+    if on: e["fav"] = True
+    else: e.pop("fav", None)
+
 def secs(d): return d["secrets"]
 def live(d): return [e for e in secs(d) if not e.get("deleted")]   # non-tombstone records (user-facing views)
 def by_id(d, sid): return next((e for e in secs(d) if e["id"] == sid), None)   # includes tombstones — sync needs them
@@ -349,6 +357,7 @@ def entry_public(e, reveal=False):
     pub = {k: e.get(k) for k in ["id", "name", "type"] + DIMS + ["tags", "url", "notes", "created", "updated"]}
     pub["fields"] = fields; pub["field_meta"] = e.get("field_meta") or {}
     pub["collection"] = e.get("collection", ""); pub["rotation"] = e.get("rotation") or {}
+    pub["fav"] = bool(e.get("fav"))
     pub["overdue"] = rotation_overdue(e); return pub
 
 def rotation_overdue(e):
@@ -1231,7 +1240,7 @@ SYNC_MAX_SKEW = 300                                   # seconds a peer clock may
 SNAPDIR = os.path.join(HOME, "keys", "snapshots")     # pre-sync copies of the ENCRYPTED vault file
 PAIRFAIL = os.path.join(HOME, "keys", "pairfail.json")
 _REC_STR = {"id", "name", "type", *DIMS, "url", "notes", "collection", "env_alias", "created", "updated", "deleted"}
-_REC_KEYS = _REC_STR | {"tags", "fields", "field_meta", "rotation"}
+_REC_KEYS = _REC_STR | {"tags", "fields", "field_meta", "rotation", "fav"}
 
 def _ts_ok(s, empty=False):
     if empty and s == "": return True
@@ -1242,6 +1251,7 @@ def _rec_ok(r):
     """Strict shape check for a record arriving from a peer: known keys, right types, sane timestamps."""
     if not isinstance(r, dict) or not set(r) <= _REC_KEYS: return False
     if not all(isinstance(r.get(k), str) and r[k] for k in ("id", "name")): return False
+    if not isinstance(r.get("fav", False), bool): return False
     if any(k in r and not isinstance(r[k], str) for k in _REC_STR): return False
     if not isinstance(r.get("tags", []), list) or not all(isinstance(t, str) for t in r.get("tags", [])): return False
     if not all(isinstance(r.get(k, {}), dict) for k in ("fields", "field_meta", "rotation")): return False
@@ -3153,6 +3163,7 @@ def _mkhelp():
         "TRANSFER / AUDIT / INTERFACE",
         R("export [file]", "export a password-protected .cerbak bundle"),
         R("import <bundle.cerbak> [--mode=overwrite|skip|duplicate]", "import a bundle / restore a .cerbak backup (conflict handling)"),
+        R("import-passkeys <export.json>", "add passkeys from a FIDO CXF or Bitwarden JSON export"),
         R("backup [--dir D]", "write a .cerbak vault backup (uses the Settings backup password; for cron/launchd)"),
         R("pair <ssh-host> [--remote-cmd C]", "pair with another machine's vault over ssh (once; both master passwords)"),
         R("pair [--list] | pair --revoke <host>", "list / revoke machine pairings (revoke kills the sync token)"),
@@ -3446,7 +3457,7 @@ def cli(argv):
     if cmd == "recovery": return recovery_regen()
     if cmd == "unlock": return unlock()
     if cmd == "agent": return agent_cmd(a)
-    if cmd in ("set", "add", "rm", "rotate", "mv", "cp", "import"):   # mutating: serialize with sync merges
+    if cmd in ("set", "add", "rm", "rotate", "mv", "cp", "import", "import-passkeys"):   # mutating: serialize with sync merges
         global _HELD_LOCK; _HELD_LOCK = _vault_lock(); _HELD_LOCK.__enter__()   # released at process exit
     if cmd == "pair": return pair_cmd(a)
     if cmd == "sync": return sync_cmd(a)
@@ -3592,6 +3603,8 @@ def cli(argv):
             print(f"cp: {e['name']} -> {ne['name']} @ 📁{to or '(root)'} (id {ne['id']})")
     elif cmd == "run":
         sel = _sel(a); names = [sel.pop("name")] if "name" in sel else None   # --name X → inject only X
+        while names and len(a) > 1 and a[0] == "--name":   # repeated --name A --name B: only leading ones, never the command's own args
+            names.append(a[1]); del a[:2]
         if a and a[0] == "--": a.pop(0)          # `cer run [scope] -- cmd …`: the usual separator, not the command
         if not a: sys.exit("usage: concealer run [scope] [--] <cmd...>")
         for dim in ("repo", "project"): sel.setdefault(dim, detect(dim))
@@ -3693,6 +3706,14 @@ def cli(argv):
         blob = _cer_wrap(export_bundle(pw))   # same opaque .cerbak container as backups; import auto-detects
         open(out, "wb").write(blob)
         audit("export", source="cli", detail=out); print(f"export: {out} ({len(blob)} bytes)")
+    elif cmd == "import-passkeys":
+        if not a: sys.exit("usage: concealer import-passkeys <export.json>")
+        try: obj = json.load(open(a[0], encoding="utf-8"))
+        except Exception as ex: sys.exit(f"can't read {a[0]}: {ex}")
+        d = load(); n, dup, bad = pk_import(d, obj)
+        if n: save(d)
+        audit("passkey_import", source="cli", detail=f"+{n} ={dup} skipped {bad}")
+        print(f"passkeys: {n} added, {dup} already in the vault" + (f", {bad} skipped (only P-256 / ES256 keys are supported)" if bad else ""))
     elif cmd == "import":
         mode = "overwrite"; files = []
         for x in a:
@@ -4051,13 +4072,14 @@ def _af_hint(target_url):
 
 def af_candidates(d, target_url, sel=None):
     """Records with a password whose URL shares the target's registrable domain, best first:
-    account hint match > exact host match > name order."""
+    account hint match > favourite > exact host match > name order."""
     host = _af_host(target_url); dom = registrable_domain(host); hint = _af_hint(target_url).lower()
     out = []
     for e in filt(d, sel):
         v = af_login_view(e)
         if not v["password"] or not dom or af_site(registrable_domain(_af_host(v["url"]))) != af_site(dom): continue
-        rank = (0 if hint and v["account"].lower() == hint else 1, 0 if _af_host(v["url"]) == host else 1, e["name"].lower())
+        rank = (0 if hint and v["account"].lower() == hint else 1, 0 if e.get("fav") else 1,
+                0 if _af_host(v["url"]) == host else 1, e["name"].lower())
         out.append((rank, e, v))
     return [(e, v) for _, e, v in sorted(out, key=lambda x: x[0])]
 
@@ -4067,6 +4089,67 @@ def af_extra(e):
     (goes into the password box only, never a text field) and the TOTP seed are left out."""
     skip = set(_AF_URL + _AF_PW + ("totp",))
     return {k: x for k, x in (e.get("fields") or {}).items() if isinstance(x, str) and x.strip() and k.lower() not in skip}
+
+# ---------------- passkeys (WebAuthn, ES256) ----------------
+# concealer only stores them; the browser extension builds the WebAuthn response and signs with
+# WebCrypto (stdlib has no ECDSA). Records are type "passkey", matched on the exact rp_id.
+_P256_OID = bytes.fromhex("2a8648ce3d030107")   # prime256v1 inside a PKCS#8 key
+def _b64u(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+def _unb64u(s): return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+def pk_rp_ok(rp, url):
+    """WebAuthn's rule: rp_id is the page's host or a parent of it — but never above its registrable
+    domain (no "com" / "github.io"). Only https pages, plus http://localhost for development."""
+    host = _af_host(url); rp = (rp or "").lower()
+    if not (url.startswith("https://") or host == "localhost"): return False
+    dom = registrable_domain(host)
+    return bool(rp) and (host == rp or host.endswith("." + rp)) and (rp == dom or rp.endswith("." + dom))
+
+def pk_list(d, rp):
+    return [e for e in filt(d, typ="passkey") if (e["fields"].get("rp_id") or "").lower() == (rp or "").lower()
+            and e["fields"].get("private_key")]
+
+def pk_record(rp, cred_id, key, user="", handle="", display="", name="", url=""):
+    return norm({"name": name or f"{rp} passkey" + (f" ({user})" if user else ""), "type": "passkey",
+                 "url": url or f"https://{rp}", "tags": ["passkey"],
+                 "fields": {"username": user, "private_key": key, "rp_id": rp, "credential_id": cred_id,
+                            "user_handle": handle, "user_display": display}})
+
+def pk_from_export(obj):
+    """Passkeys in a FIDO CXF export (credentials[] type "passkey": credentialId/rpId/userHandle/key)
+    or a Bitwarden JSON export (login.fido2Credentials[]: credentialId/rpId/userHandle/keyValue).
+    Returns (records, skipped). Only P-256 (ES256) keys; anything else is counted as skipped."""
+    out, skipped = [], 0
+    def walk(x, title=""):
+        nonlocal skipped
+        if isinstance(x, list):
+            for y in x: walk(y, title)
+            return
+        if not isinstance(x, dict): return
+        title = x.get("title") or x.get("name") or title
+        if x.get("rpId") and (x.get("key") or x.get("keyValue")):
+            key = (x.get("key") or x.get("keyValue")).strip()
+            try: der = _unb64u(key.replace("+", "-").replace("/", "_"))
+            except Exception: der = b""
+            if _P256_OID not in der or (x.get("keyAlgorithm") or "ECDSA").upper() != "ECDSA": skipped += 1; return
+            cid = str(x.get("credentialId") or "")
+            if cid.startswith("b64."): cid = cid[4:]
+            elif re.fullmatch(r"[0-9a-fA-F-]{36}", cid): cid = _b64u(bytes.fromhex(cid.replace("-", "")))   # Bitwarden GUID form
+            out.append(pk_record(x["rpId"].lower(), cid, _b64u(der), x.get("userName") or x.get("username") or "",
+                                 (x.get("userHandle") or "").replace("+", "-").replace("/", "_").rstrip("="),
+                                 x.get("userDisplayName") or "", f"{title} passkey" if title else ""))
+            return
+        for v in x.values(): walk(v, title)
+    walk(obj)
+    return out, skipped
+
+def pk_import(d, obj):
+    """Add passkeys from an export, skipping ones already in the vault (same rp_id + credential_id)."""
+    recs, skipped = pk_from_export(obj)
+    have = {(e["fields"].get("rp_id"), e["fields"].get("credential_id")) for e in filt(d, typ="passkey")}
+    added = [r for r in recs if (r["fields"]["rp_id"], r["fields"]["credential_id"]) not in have]
+    secs(d).extend(added)
+    return len(added), len(recs) - len(added), skipped
 
 def _af_fname(label):
     """Page label -> field name ("AWS Account ID" -> "aws_account_id")."""
@@ -4383,8 +4466,8 @@ def serve_web(port):
                                 "secret_name": j["secret_name"], "username": j["username"], "match": j["match"]})
                 return self._json(out)
             if path == "/api/autofill/match":      # on-page suggestions for the human (session): names + usernames, NO secret values
-                return self._json([{"id": e["id"], "name": e["name"], "username": v["username"], "account": v["account"], "scope": label(e)}
-                                   for e, v in af_candidates(load(), q.get("url", ""))[:8]])
+                return self._json([{"id": e["id"], "name": e["name"], "username": v["username"], "account": v["account"], "scope": label(e),
+                                    "fav": bool(e.get("fav"))} for e, v in af_candidates(load(), q.get("url", ""))[:10]])
             if path == "/api/autofill/jobs":       # extension SW polls approved jobs (no values here)
                 _af_expire()
                 return self._json([{"id": j["id"], "domain": j["domain"], "secret_name": j["secret_name"]}
@@ -4601,6 +4684,37 @@ def serve_web(port):
                 j["status"] = "denied"
                 audit("web_autofill_deny", key=j["secret_name"] or j["name"] or j["domain"], source="web", detail=j["domain"])
                 return self._json({"ok": True})
+            # ---- passkeys: the extension worker asks; url is the tab URL as Chrome reports it ----
+            if path.startswith("/api/passkey/"):
+                b = self._body(); rp = (b.get("rp") or "").lower(); url = b.get("url", "")
+                if path == "/api/passkey/import":
+                    with _vault_lock():
+                        d = load(); n, dup, bad = pk_import(d, b.get("data"))
+                        if n: save(d)
+                    audit("passkey_import", source="web", detail=f"+{n} ={dup} skipped {bad}")
+                    return self._json({"added": n, "dupes": dup, "skipped": bad})
+                if not pk_rp_ok(rp, url): return self._json({"error": "rp mismatch"}, 403)
+                if path == "/api/passkey/list":    # names + usernames + credential ids only, never keys
+                    rows = sorted(pk_list(load(), rp), key=lambda e: (not e.get("fav"), e["name"].lower()))
+                    return self._json([{"id": e["id"], "name": e["name"], "username": e["fields"].get("username", ""),
+                                        "credential_id": e["fields"].get("credential_id", ""), "fav": bool(e.get("fav"))} for e in rows])
+                if path == "/api/passkey/key":     # the user picked one on the page -> KEY DELIVERY to the worker
+                    e = next((x for x in pk_list(load(), rp) if x["id"] == b.get("id")), None)
+                    if not e: return self._json({"error": "not found"}, 404)
+                    audit("passkey_use", key=e["name"], source="ext", detail=rp)
+                    f = e["fields"]
+                    return self._json({k: f.get(k, "") for k in ("private_key", "credential_id", "user_handle")})
+                if path == "/api/passkey/save":    # a site registered a new passkey with concealer
+                    if not all(isinstance(b.get(k), str) and b[k] for k in ("credential_id", "private_key")):
+                        return self._json({"error": "bad request"}, 400)
+                    e = pk_record(rp, b["credential_id"], b["private_key"], str(b.get("username") or ""), str(b.get("user_handle") or ""),
+                                  str(b.get("user_display") or ""), f"{b.get('rp_name') or rp} passkey" + (f" ({b['username']})" if b.get("username") else ""),
+                                  f"https://{_af_host(url)}")
+                    with _vault_lock():
+                        d = load(); secs(d).append(e); save(d)
+                    audit("passkey_create", key=e["name"], source="ext", detail=rp)
+                    return self._json({"ok": True, "id": e["id"]})
+                return self._json({"error": "not found"}, 404)
             if path == "/api/autofill/fill":       # human clicked a suggestion on the page -> VALUE DELIVERY (session holds the key).
                 # url is the tab URL as Chrome reports it to the extension (not page-supplied); the
                 # record must belong to that registrable domain, and the content script re-checks origin.
@@ -4636,6 +4750,13 @@ def serve_web(port):
                 except ValueError as ex: return self._json({"error": str(ex)}, 400)
                 if not dry and st != "same": audit("create" if st == "new" else "update", key=e["name"], source="ext", detail=registrable_domain(_af_host(b.get("url", ""))))
                 return self._json({"status": st, "id": e["id"] if e else "", "name": e["name"] if e else ""})
+            if path.startswith("/api/secret/") and path.endswith("/fav"):   # ♥ toggle (popup + web list)
+                with _vault_lock():
+                    d = load(); e = by_id(d, path.split("/")[-2])
+                    if not e or e.get("deleted"): return self._json({"error": "not found"}, 404)
+                    set_fav(e, self._body().get("fav")); e["updated"] = now_iso(); save(d)
+                audit("fav" if e.get("fav") else "unfav", key=e["name"], source="web")
+                return self._json({"ok": True, "fav": bool(e.get("fav"))})
             if path == "/api/secrets":     # create
                 with _vault_lock():
                     b = self._body(); d = load(); e = norm(_entry_from_body(b))
@@ -4805,6 +4926,7 @@ def serve_web(port):
                     b = self._body(); ne = _entry_from_body(b)
                     for k in ["name", "type"] + DIMS + ["tags", "url", "notes", "fields", "collection", "rotation"]: e[k] = ne[k]
                     if "field_meta" in ne: e["field_meta"] = ne["field_meta"]   # write only if sent (preserves TUI overrides)
+                    if "fav" in b: set_fav(e, b.get("fav"))
                     e["updated"] = now_iso(); save(d)
                 audit("update", key=e["name"], source="web", detail=label(e))
                 return self._json({"ok": True})
@@ -4866,6 +4988,7 @@ def _entry_from_body(b):
     for dim in DIMS: e[dim] = b.get(dim, "")
     if isinstance(b.get("field_meta"), dict): e["field_meta"] = b["field_meta"]   # record-specific secrecy overrides
     if "id" in b: e["id"] = b["id"]
+    if b.get("fav"): e["fav"] = True   # stored only when set: records without it stay readable by older peers
     return e
 
 # ---------------- MCP ----------------

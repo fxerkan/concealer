@@ -84,9 +84,9 @@ async function suggest(tab, hasPw) {
   // kept in storage.session = memory, gone when the browser quits). Picking one unlocks, then fills.
   const mk = "m:" + host;
   if (rows === null) return { locked: true, rows: (await chrome.storage.session.get(mk))[mk] || [] };
-  chrome.storage.session.set({ [mk]: rows.map(({ id, name, username, account }) => ({ id, name, username, account })) });
+  chrome.storage.session.set({ [mk]: rows.map(({ id, name, username, account, fav }) => ({ id, name, username, account, fav })) });
   const last = (await chrome.storage.local.get("last:" + regDomain(host)))["last:" + regDomain(host)];
-  rows.sort((a, b) => (b.id === last) - (a.id === last));
+  rows.sort((a, b) => (b.fav - a.fav) || ((b.id === last) - (a.id === last)));   // ♥ first, then the last one used here
   return { rows };
 }
 
@@ -300,6 +300,9 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   // The popup nudges an immediate poll right after the user approves/opens.
   if (msg.type === "concealer-poll") { Promise.resolve(tick()).then(() => reply({ ok: true })); return true; }
   if (msg.type === "af-passkey") { passkeyFlow(); return; }
+  if (msg.type && msg.type.startsWith("pk-") && _s.tab && _s.frameId === 0) {   // passkeys (pkbridge.js), top frame only
+    pkHandle(msg, _s).then(reply, e => reply({ error: "NotAllowedError", message: String(e && e.message || e) })); return true;
+  }
   if (msg.type === "af-captured" && _s.tab) { onCaptured(_s.tab, msg.data || {}, msg.manual); return; }
   if (msg.type === "af-gone" && _s.tab) { showSave(_s.tab.id); return; }
   if (msg.type === "af-save" && _s.tab) { doSave(_s.tab.id, msg.pid || "", msg.data || {}).then(reply, () => reply({ error: "save failed" })); return true; }
@@ -350,3 +353,83 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   await ensureApp();
   chrome.tabs.update(tabId, { url: BASE + "/" });
 });
+
+// ---- Passkeys: concealer as a WebAuthn authenticator (ES256, "none" attestation) ----
+// The page's request arrives through pkbridge.js. The rp is checked against the frame's real origin
+// (Chrome's sender record, not page data) here and again by the app. Keys are made and used with
+// WebCrypto; the private key travels only app <-> this worker, never to the page.
+const _te = new TextEncoder();
+const b64u = b => { let s = ""; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const cat = (...a) => { const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of a) { out.set(x, o); o += x.length; } return out; };
+const sha256 = async b => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
+function cbor(v) {   // just what attestation needs: ints, text, bytes, maps (caller passes canonical key order)
+  const head = (mt, n) => new Uint8Array(n < 24 ? [mt << 5 | n] : n < 256 ? [mt << 5 | 24, n] : [mt << 5 | 25, n >> 8, n & 255]);
+  if (typeof v === "number") return v >= 0 ? head(0, v) : head(1, -1 - v);
+  if (typeof v === "string") { const b = _te.encode(v); return cat(head(3, b.length), b); }
+  if (v instanceof Uint8Array) return cat(head(2, v.length), v);
+  return cat(head(5, v.size), ...[...v].flatMap(([k, x]) => [cbor(k), cbor(x)]));
+}
+function derSig(raw) {   // WebCrypto gives r||s; WebAuthn wants ASN.1 DER
+  const int = x => { let i = 0; while (i < x.length - 1 && x[i] === 0) i++; x = x.slice(i); if (x[0] & 0x80) x = cat([0], x); return cat([2, x.length], x); };
+  const r = int(raw.slice(0, 32)), s = int(raw.slice(32));
+  return cat([0x30, r.length + s.length], r, s);
+}
+function rpOk(rp, url) {   // mirrors the app's pk_rp_ok()
+  let u; try { u = new URL(url); } catch (e) { return false; }
+  const host = u.hostname, dom = regDomain(host);
+  if (!(u.protocol === "https:" || host === "localhost")) return false;
+  return !!rp && (host === rp || host.endsWith("." + rp)) && (rp === dom || rp.endsWith("." + dom));
+}
+const clientData = (type, challenge, origin) => _te.encode(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+async function pkHandle(msg, sender) {
+  const url = sender.url || sender.tab.url, origin = sender.origin || new URL(url).origin, pk = msg.pk || {};
+  const isCreate = msg.op === "create" || msg.type === "pk-create";
+  const rp = String(isCreate ? ((pk.rp && pk.rp.id) || new URL(url).hostname) : pk.rpId || "").toLowerCase();
+  if (!rpOk(rp, url)) return msg.type === "pk-begin" ? { native: true } : { error: "SecurityError" };
+  const known = "pk:" + rp, body = extra => ({ method: "POST", body: JSON.stringify(Object.assign({ rp, url }, extra)) });
+  if (msg.type === "pk-begin") {
+    if (msg.op === "create" && !(pk.algs || []).includes(-7)) return { native: true };   // the site doesn't accept ES256
+    const isKnown = !!(await chrome.storage.local.get(known))[known];
+    if (!(await token())) return msg.op === "create" || isKnown ? { locked: true } : { native: true };
+    let rows = await api("/api/passkey/list", body());
+    if (rows === null) return msg.op === "create" || isKnown ? { locked: true } : { native: true };
+    if (rows.length) chrome.storage.local.set({ [known]: 1 }); else chrome.storage.local.remove(known);
+    if (msg.op === "create") {
+      if (rows.some(r => (pk.exclude || []).includes(r.credential_id))) return { error: "InvalidStateError", message: "This account already has a concealer passkey here." };
+      return { rows: [] };
+    }
+    if ((pk.allow || []).length) rows = rows.filter(r => pk.allow.includes(r.credential_id));
+    return rows.length ? { rows } : { native: true };
+  }
+  if (msg.type === "pk-create") {
+    if (!(await token())) return { error: "NotAllowedError", message: "concealer is locked" };
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const pub = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
+    const spki = new Uint8Array(await crypto.subtle.exportKey("spki", kp.publicKey));
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey));
+    const credId = crypto.getRandomValues(new Uint8Array(16));
+    const cose = cbor(new Map([[1, 2], [3, -7], [-1, 1], [-2, pub.slice(1, 33)], [-3, pub.slice(33)]]));
+    // flags: UP | UV (the vault is unlocked by the owner) | BE | BS (synced) | AT; sign count stays 0 (synced key)
+    const authData = cat(await sha256(_te.encode(rp)), [0x5d], [0, 0, 0, 0], new Uint8Array(16), [0, credId.length], credId, cose);
+    const cd = clientData("webauthn.create", pk.challenge, origin);
+    const saved = await api("/api/passkey/save", body({ credential_id: b64u(credId), private_key: b64u(pkcs8), username: pk.user.name,
+      user_handle: pk.user.id, user_display: pk.user.displayName, rp_name: pk.rp.name || "" }));
+    if (!saved || !saved.ok) return { error: "NotAllowedError", message: "concealer couldn't save the passkey" };
+    chrome.storage.local.set({ [known]: 1 });
+    return { cred: { id: b64u(credId), clientDataJSON: b64u(cd), authenticatorData: b64u(authData), publicKey: b64u(spki),
+      attestationObject: b64u(cbor(new Map([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]))),
+      ext: pk.credProps ? { credProps: { rk: true } } : {} } };
+  }
+  if (msg.type === "pk-get") {
+    const k = await api("/api/passkey/key", body({ id: msg.id }));
+    if (!k || !k.private_key) return { error: "NotAllowedError", message: "concealer is locked, or this passkey isn't for this site" };
+    const key = await crypto.subtle.importKey("pkcs8", unb64u(k.private_key), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+    const authData = cat(await sha256(_te.encode(rp)), [0x1d], [0, 0, 0, 0]);   // UP | UV | BE | BS
+    const cd = clientData("webauthn.get", pk.challenge, origin);
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, cat(authData, await sha256(cd))));
+    return { cred: { id: k.credential_id, clientDataJSON: b64u(cd), authenticatorData: b64u(authData), signature: b64u(derSig(sig)),
+      userHandle: k.user_handle || null } };
+  }
+  return { error: "NotSupportedError" };
+}

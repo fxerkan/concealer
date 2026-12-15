@@ -233,13 +233,34 @@ async function refreshFillBtn(){
   let r; try{ r=await api("/api/autofill/match?url="+encodeURIComponent(t.url)); }catch(e){ return; }
   if(!r.ok) return; const rows=await r.json(); if(!rows.length) return;
   const last=(await chrome.storage.local.get("last:"+regDom(hostOf(t.url))))["last:"+regDom(hostOf(t.url))];
-  rows.sort((a,b)=>(b.id===last)-(a.id===last));
-  for(const c of rows.slice(0,4)){
-    const btn=document.createElement("button"); btn.className="primary full";
-    btn.textContent="⤵ Fill — "+c.name+(c.account?" ("+c.account+")":"");
-    btn.onclick=()=>fillThisPage(btn,c.id,t.id); box.appendChild(btn);
+  rows.sort((a,b)=>(b.fav-a.fav)||((b.id===last)-(a.id===last)));   // ♥ first, then the last one used here (stable: server rank)
+  for(const c of rows.slice(0,10)){
+    const line=document.createElement("div"); line.className="fillrow";
+    const btn=document.createElement("button"); btn.className="fillbtn";
+    btn.title=[c.username,c.scope].filter(Boolean).join(" · ");
+    btn.append(mk("span","⤵"), mk("b",c.name), mk("i",[c.account,c.username].filter(Boolean).join(" · ")));
+    btn.onclick=()=>fillThisPage(btn,c.id,t.id);
+    line.append(btn, favBtn(c, refreshFillBtn), editBtn(c.id)); box.appendChild(line);
   }
   box.hidden=false;
+}
+// ♥: favourites come first in this list, the page's fill menu and the app's ranking
+function favBtn(e, after){
+  const b=document.createElement("button"); b.className="ghost ico fav"+(e.fav?" on":"");
+  b.textContent=e.fav?"♥":"♡"; b.title=e.fav?"Remove from favourites":"Favourite — show first";
+  b.onclick=async ev=>{ ev.stopPropagation();
+    try{ const r=await api("/api/secret/"+e.id+"/fav",{method:"POST",body:JSON.stringify({fav:!e.fav})});
+      if(!r.ok) throw 0; e.fav=(await r.json()).fav;
+      const row=ROWS.find(x=>x.id===e.id); if(row) row.fav=e.fav;
+      b.textContent=e.fav?"♥":"♡"; b.classList.toggle("on",e.fav); if(after) after();
+    }catch(err){ toast("couldn't update favourite","warn"); } };
+  return b;
+}
+// ✏️: open this record in the web UI's editor (unlock there if that tab has no session yet)
+function editBtn(id){
+  const b=document.createElement("button"); b.className="ghost ico"; b.textContent="✏️"; b.title="Edit in web UI";
+  b.onclick=async ev=>{ ev.stopPropagation(); await ensureServer(); chrome.tabs.create({url:BASE+"/?edit="+encodeURIComponent(id)}); window.close(); };
+  return b;
 }
 async function fillThisPage(btn,id,tabId){
   btn.disabled=true;
@@ -268,7 +289,8 @@ function frecency(e){
 function render(q){
   const box=$("#rows"); box.textContent="";
   const top = !q;
-  const list = top ? ROWS.slice().sort((a,b)=>frecency(b)-frecency(a)).slice(0,TOP_N) : ROWS.filter(e=>matches(e,q));
+  const list = top ? ROWS.slice().sort((a,b)=>(b.fav-a.fav)||(frecency(b)-frecency(a))).slice(0,TOP_N)
+                   : ROWS.filter(e=>matches(e,q)).sort((a,b)=>b.fav-a.fav);
   if(!list.length){ const d=document.createElement("div"); d.className="empty"; d.textContent="no secrets"; box.appendChild(d); return; }
   const shown = list.slice(0, RENDER_CAP);
   for(const e of shown){
@@ -280,7 +302,8 @@ function render(q){
     const nm=document.createElement("div"); nm.className="nm"; nm.textContent=e.name;
     const sc=document.createElement("div"); sc.className="sc"; sc.textContent=scopeText(e);
     const cp=document.createElement("div"); cp.className="cp"; cp.textContent=multi?"▸":"⧉";
-    row.append(nm,sc,cp);
+    const fav=favBtn(e, null), ed=editBtn(e.id);
+    row.append(nm,sc,fav,ed,cp);
     const panel=document.createElement("div"); panel.className="fields"; panel.hidden=true;
     row.onclick=()=>{
       if(!multi){ copyField(e, fnames[0]||"", cp, "⧉"); return; }

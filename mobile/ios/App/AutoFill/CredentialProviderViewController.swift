@@ -10,11 +10,89 @@ import WebKit
 class CredentialProviderViewController: ASCredentialProviderViewController, WKScriptMessageHandlerWithReply, WKURLSchemeHandler {
     private static let group = "group.com.fxerkan.concealer"
     private var web: WKWebView?
-    private var domain = ""
+    private var ctx: [String: Any] = ["mode": "fill", "domain": ""]
+    private var clientDataHash = Data()
 
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
-        domain = serviceIdentifiers.first.map { $0.type == .URL ? (URL(string: $0.identifier)?.host ?? $0.identifier) : $0.identifier } ?? ""
+        ctx["domain"] = serviceIdentifiers.first.map { $0.type == .URL ? (URL(string: $0.identifier)?.host ?? $0.identifier) : $0.identifier } ?? ""
         load()
+    }
+
+    // ---- passkeys: the web view signs (WebCrypto, the same code as the app); this side only relays ----
+    private static func b64u(_ d: Data) -> String {
+        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    private static func unb64u(_ s: String) -> Data {
+        var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while t.count % 4 != 0 { t += "=" }
+        return Data(base64Encoded: t) ?? Data()
+    }
+
+    // the site asked for a passkey and the user chose "concealer" (no specific account picked yet)
+    @available(iOS 17.0, *)
+    override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier],
+                                        requestParameters: ASPasskeyCredentialRequestParameters) {
+        clientDataHash = requestParameters.clientDataHash
+        ctx = ["mode": "pk-get", "rp": requestParameters.relyingPartyIdentifier, "clientDataHash": Self.b64u(clientDataHash),
+               "allow": requestParameters.allowedCredentials.map(Self.b64u)]
+        load()
+    }
+
+    // the user picked one of concealer's passkeys from the system sheet (identities saved by the app)
+    @available(iOS 17.0, *)
+    override func prepareInterfaceToProvideCredential(for credentialRequest: ASCredentialRequest) {
+        guard let r = credentialRequest as? ASPasskeyCredentialRequest, let id = r.credentialIdentity as? ASPasskeyCredentialIdentity else {
+            return extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.credentialIdentityNotFound.rawValue))
+        }
+        clientDataHash = r.clientDataHash
+        ctx = ["mode": "pk-get", "rp": id.relyingPartyIdentifier, "clientDataHash": Self.b64u(clientDataHash),
+               "allow": [Self.b64u(id.credentialID)], "pick": id.recordIdentifier ?? ""]
+        load()
+    }
+
+    // the vault is locked until the owner unlocks it in the web view, so never answer silently
+    @available(iOS 17.0, *)
+    override func provideCredentialWithoutUserInteraction(for credentialRequest: ASCredentialRequest) {
+        extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.userInteractionRequired.rawValue))
+    }
+
+    @available(iOS 17.0, *)
+    override func prepareInterface(forPasskeyRegistration registrationRequest: ASCredentialRequest) {
+        guard let r = registrationRequest as? ASPasskeyCredentialRequest, let id = r.credentialIdentity as? ASPasskeyCredentialIdentity else {
+            return extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.failed.rawValue))
+        }
+        clientDataHash = r.clientDataHash
+        var c: [String: Any] = ["mode": "pk-create", "rp": id.relyingPartyIdentifier, "clientDataHash": Self.b64u(clientDataHash),
+                                "user": ["id": Self.b64u(id.userHandle), "name": id.userName, "displayName": id.userName]]
+        if #available(iOS 18.0, *) { c["exclude"] = (r.excludedCredentials ?? []).map { Self.b64u($0.credentialID) } }
+        ctx = c
+        load()
+    }
+
+    @available(iOS 17.0, *)
+    private func pkDone(_ a: [String: Any]) {
+        let s = { (k: String) in a[k] as? String ?? "" }, rp = ctx["rp"] as? String ?? ""
+        if !s("error").isEmpty {
+            return extensionContext.cancelRequest(withError: NSError(domain: ASExtensionErrorDomain, code: ASExtensionError.failed.rawValue,
+                                                                     userInfo: [NSLocalizedDescriptionKey: s("error")]))
+        }
+        if s("op") == "create" {
+            // the new record is in the web view's copy of the vault: hand it to the app through the App Group
+            if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.group) {
+                try? Data(s("state").utf8).write(to: dir.appendingPathComponent("state.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+            ASCredentialIdentityStore.shared.saveCredentialIdentities([ASPasskeyCredentialIdentity(
+                relyingPartyIdentifier: rp, userName: s("user"), credentialID: Self.unb64u(s("credentialId")),
+                userHandle: Self.unb64u(s("userHandle")), recordIdentifier: nil)]) { _, _ in }
+            extensionContext.completeRegistrationRequest(using: ASPasskeyRegistrationCredential(
+                relyingParty: rp, clientDataHash: clientDataHash, credentialID: Self.unb64u(s("credentialId")),
+                attestationObject: Self.unb64u(s("attestationObject"))))
+        } else {
+            extensionContext.completeAssertionRequest(using: ASPasskeyAssertionCredential(
+                userHandle: Self.unb64u(s("userHandle")), relyingParty: rp, signature: Self.unb64u(s("signature")),
+                clientDataHash: clientDataHash, authenticatorData: Self.unb64u(s("authenticatorData")),
+                credentialID: Self.unb64u(s("credentialId"))))
+        }
     }
 
     private func load() {
@@ -46,6 +124,7 @@ class CredentialProviderViewController: ASCredentialProviderViewController, WKSc
             .then(r => r && r.__err ? Promise.reject({code: r.__err, message: r.__err}) : r);
           window.Capacitor = { getPlatform: () => "ios", Plugins: {
             ConcealerAutofill: { context: () => call("context"), fill: a => call("fill", a), done: () => call("done"),
+                                 pkDone: a => call("pkDone", a),
                                  status: () => Promise.resolve({supported: false}) },
             ConcealerBiometric: { available: () => call("bioAvailable"), load: a => call("bioLoad", a),
                                   store: () => Promise.reject({code: "failed", message: "Turn it on in the concealer app."}),
@@ -59,7 +138,10 @@ class CredentialProviderViewController: ASCredentialProviderViewController, WKSc
         let body = message.body as? [String: Any] ?? [:], a = body["a"] as? [String: Any] ?? [:]
         switch body["m"] as? String {
         case "context":
-            replyHandler(["mode": "fill", "domain": domain], nil)
+            replyHandler(ctx, nil)
+        case "pkDone":
+            replyHandler(true, nil)
+            if #available(iOS 17.0, *) { pkDone(a) }
         case "fill":
             replyHandler(true, nil)
             extensionContext.completeRequest(withSelectedCredential:
