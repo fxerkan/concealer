@@ -11,6 +11,13 @@ the same version line. Dates are UTC.
 
 ### Added
 
+- **Agent-safe CLI runs.** `concealer run` masks its output automatically when invoked with a registered
+  agent token (`CONCEALER_TOKEN`): the command's stdout/stderr are captured and every injected value is
+  replaced with `***REDACTED***` before it reaches the caller — the same contract as the MCP
+  `run_with_secrets` tool, so an agent can *use* a secret without ever seeing it in its transcript.
+  Humans keep the exec/reveal behavior and can opt in with `--mask`. The agent skill text documents the
+  CLI path next to the MCP tools.
+
 - iOS: **password autofill**. concealer shows up under Passwords in Safari's and other apps' sign-in
   fields. You unlock with the master password or Face ID / Touch ID, pick the sign-in (this site's come
   first), and it's filled in. Turn it on in Settings › Password autofill. The fill screen is the app's
@@ -18,6 +25,13 @@ the same version line. Dates are UTC.
   through an App Group.
 
 ### Fixed
+
+- **Windows:** `concealer run` (CLI) and MCP `run_with_secrets` never executed the command. On Windows,
+  `os.execvpe()` spawns a detached child and exits the interpreter immediately (lost output, lost exit
+  code), and the MCP handler hardcoded `/bin/sh` (`WinError 2`). Both now spawn a real child on Windows
+  (`subprocess.call` with inherited stdio + exit-code propagation; MCP uses the platform shell), while
+  POSIX keeps the exec-replacement semantics. Also covered by new `run` + `run_with_secrets` regression
+  blocks in the Windows smoke test.
 
 - Extension: the autofill menu no longer pops up over search boxes and other unrelated fields
   (Outlook's search bar, for one). It opens by itself only on password, email, username, account or
