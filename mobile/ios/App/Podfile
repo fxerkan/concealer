@@ -23,4 +23,8 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # Xcode 27 rejects anything under 15.0, including the Pods project's own default (13.0)
+  ([installer.pods_project] + installer.pods_project.targets).each do |t|
+    t.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0' }
+  end
 end
