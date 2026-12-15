@@ -3597,6 +3597,13 @@ def cli(argv):
         for dim in ("repo", "project"): sel.setdefault(dim, detect(dim))
         env, _, _ = inject_env(sel, source="cli", actor=_cli_actor(), command=" ".join(a), names=names)
         sys.stderr.write(f"[concealer] {label(sel)}\n")
+        if os.name == "nt":
+            # os.execvpe() on Windows does not replace the process the way it
+            # does on POSIX: the CRT spawns a detached child and the Python
+            # interpreter exits immediately, so the command never produces
+            # visible output (and its exit code is lost). Run as a real child
+            # with inherited stdio instead, and propagate the exit code.
+            sys.exit(subprocess.call(a, env=env))
         os.execvpe(a[0], a, env)
     elif cmd == "leaks":
         gs = leak_scan(); audit("leak_scan", source="cli")
@@ -4930,7 +4937,14 @@ def _mcp_call(name, args):
         for dim in ("repo", "project"): target.setdefault(dim, detect(dim))
         env, d, note = inject_env(target, source="mcp", actor=agent, command=args["command"], gate=agent, names=args.get("names"))
         if env is None: return "error: injection blocked — rate limit reached." + (note or "")
-        r = subprocess.run(["/bin/sh", "-c", args["command"]], env=env, capture_output=True, text=True)
+        if os.name == "nt":
+            # /bin/sh does not exist on Windows — spawn via the platform shell
+            # instead (WinError 2 otherwise). Agents wanting POSIX syntax can
+            # call `bash -c "…"` explicitly.
+            shell = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", args["command"]]
+        else:
+            shell = ["/bin/sh", "-c", args["command"]]
+        r = subprocess.run(shell, env=env, capture_output=True, text=True, errors="replace")
         head = f"[{label(target)}]"
         if env.get("CONCEALER_INJECTED"): head += f"\ninjected: {env['CONCEALER_INJECTED']}"   # identifier names only
         return redact(head + "\n" + r.stdout + r.stderr, d) or "(no output)"

@@ -19,6 +19,13 @@ the same version line. Dates are UTC.
 
 ### Fixed
 
+- **Windows:** `concealer run` (CLI) and MCP `run_with_secrets` never executed the command. On Windows,
+  `os.execvpe()` spawns a detached child and exits the interpreter immediately (lost output, lost exit
+  code), and the MCP handler hardcoded `/bin/sh` (`WinError 2`). Both now spawn a real child on Windows
+  (`subprocess.call` with inherited stdio + exit-code propagation; MCP uses the platform shell), while
+  POSIX keeps the exec-replacement semantics. Also covered by new `run` + `run_with_secrets` regression
+  blocks in the Windows smoke test.
+
 - Extension: the autofill menu no longer pops up over search boxes and other unrelated fields
   (Outlook's search bar, for one). It opens by itself only on password, email, username, account or
   tenant fields; anywhere else, right-click › Fill with concealer still opens it. The locked menu also
