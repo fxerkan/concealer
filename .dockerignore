@@ -1,0 +1,4 @@
+# Allowlist: the image ships the tool only, never a vault (keys/, secrets.enc.*).
+*
+!concealer
+!webui.html
