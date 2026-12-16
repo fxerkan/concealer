@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="concealer-app" content="vault">   <!-- tells the Chrome extension to stay off this page -->
@@ -2784,7 +2784,7 @@ function renderLoginBg(){
 (async()=>{
   renderLoginBg();
   setTheme(localStorage.getItem('concealer_theme')||'dark');
-  setLang(localStorage.getItem('concealer_lang')||'tr');
+  setLang(localStorage.getItem('concealer_lang')||'en');
   const s=await (await fetch('/api/session')).json();
   if(s.unlocked)showApp(s.remaining); else showLogin();
 })();
