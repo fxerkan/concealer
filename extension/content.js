@@ -221,7 +221,7 @@ function sugShow(anchor, res, manual) {
       sugClose(); chrome.runtime.sendMessage({ type: "af-captured", data: capture(), manual: true }).catch(() => {});
     });
   } else {
-    for (const c of res.rows) item((c.fav ? "♥ " : "") + c.name, sub(c), () => { sugClose(); fillPick(anchor, c.id); });
+    for (const c of res.rows) item((c.fav ? "★ " : "") + c.name, sub(c), () => { sugClose(); fillPick(anchor, c.id); });
   }
   root.appendChild(box); document.documentElement.appendChild(host);
 }

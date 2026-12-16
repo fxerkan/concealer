@@ -9,6 +9,12 @@ the same version line. Dates are UTC.
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-16
+
+### Changed
+- Favourites are marked with a gold star (★) instead of a heart, in the web UI, the extension and
+  the mobile app.
+
 ## [1.2.3] - 2026-12-15
 
 ### Added

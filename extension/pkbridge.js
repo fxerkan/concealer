@@ -71,7 +71,7 @@
     rows.forEach((r, i) => {
       const b = el("button", "all:unset;box-sizing:border-box;display:flex;gap:8px;align-items:baseline;width:100%;cursor:pointer;padding:8px 10px;" +
         "background:" + (i % 2 ? "#14171c" : "#1b1f26"));
-      b.append(el("span", "color:#ff7a7a", r.fav ? "♥" : "🔑"), el("b", "white-space:nowrap;overflow:hidden;text-overflow:ellipsis", r.username || r.name),
+      b.append(el("span", "color:#f5b301", r.fav ? "★" : "🔑"), el("b", "white-space:nowrap;overflow:hidden;text-overflow:ellipsis", r.username || r.name),
                el("span", "color:#8a909b;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1", r.username ? r.name : ""));
       b.addEventListener("mouseenter", () => b.style.background = "#2a1517");
       b.addEventListener("mouseleave", () => b.style.background = i % 2 ? "#14171c" : "#1b1f26");

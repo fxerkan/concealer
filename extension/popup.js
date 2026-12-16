@@ -233,7 +233,7 @@ async function refreshFillBtn(){
   let r; try{ r=await api("/api/autofill/match?url="+encodeURIComponent(t.url)); }catch(e){ return; }
   if(!r.ok) return; const rows=await r.json(); if(!rows.length) return;
   const last=(await chrome.storage.local.get("last:"+regDom(hostOf(t.url))))["last:"+regDom(hostOf(t.url))];
-  rows.sort((a,b)=>(b.fav-a.fav)||((b.id===last)-(a.id===last)));   // ♥ first, then the last one used here (stable: server rank)
+  rows.sort((a,b)=>(b.fav-a.fav)||((b.id===last)-(a.id===last)));   // ★ first, then the last one used here (stable: server rank)
   for(const c of rows.slice(0,10)){
     const line=document.createElement("div"); line.className="fillrow";
     const btn=document.createElement("button"); btn.className="fillbtn";
@@ -244,15 +244,15 @@ async function refreshFillBtn(){
   }
   box.hidden=false;
 }
-// ♥: favourites come first in this list, the page's fill menu and the app's ranking
+// ★: favourites come first in this list, the page's fill menu and the app's ranking
 function favBtn(e, after){
   const b=document.createElement("button"); b.className="ghost ico fav"+(e.fav?" on":"");
-  b.textContent=e.fav?"♥":"♡"; b.title=e.fav?"Remove from favourites":"Favourite — show first";
+  b.textContent=e.fav?"★":"☆"; b.title=e.fav?"Remove from favourites":"Favourite — show first";
   b.onclick=async ev=>{ ev.stopPropagation();
     try{ const r=await api("/api/secret/"+e.id+"/fav",{method:"POST",body:JSON.stringify({fav:!e.fav})});
       if(!r.ok) throw 0; e.fav=(await r.json()).fav;
       const row=ROWS.find(x=>x.id===e.id); if(row) row.fav=e.fav;
-      b.textContent=e.fav?"♥":"♡"; b.classList.toggle("on",e.fav); if(after) after();
+      b.textContent=e.fav?"★":"☆"; b.classList.toggle("on",e.fav); if(after) after();
     }catch(err){ toast("couldn't update favourite","warn"); } };
   return b;
 }

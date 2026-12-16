@@ -86,7 +86,7 @@ async function suggest(tab, hasPw) {
   if (rows === null) return { locked: true, rows: (await chrome.storage.session.get(mk))[mk] || [] };
   chrome.storage.session.set({ [mk]: rows.map(({ id, name, username, account, fav }) => ({ id, name, username, account, fav })) });
   const last = (await chrome.storage.local.get("last:" + regDomain(host)))["last:" + regDomain(host)];
-  rows.sort((a, b) => (b.fav - a.fav) || ((b.id === last) - (a.id === last)));   // ♥ first, then the last one used here
+  rows.sort((a, b) => (b.fav - a.fav) || ((b.id === last) - (a.id === last)));   // ★ first, then the last one used here
   return { rows };
 }
 
