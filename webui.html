@@ -143,7 +143,7 @@ tr:last-child td{border-bottom:0}
 .modal .body{padding:20px 22px;max-height:70vh;overflow:auto}
 .modal .body #e_fields{margin-bottom:14px}
 .favbtn{font-size:20px;line-height:1;color:var(--mut);padding:4px 8px}
-.favbtn.on{color:var(--acc)}
+.favbtn.on{color:#f5b301}
 .modal.shake{animation:shake .32s}
 @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
 .modal .foot{display:flex;gap:10px;justify-content:flex-end;padding:16px 22px;border-top:1px solid var(--line)}
@@ -2397,7 +2397,7 @@ async function openEditor(id, preset){
   // order: identity → the secret values themselves → scope → url/tags/notes → collection/rotation
   const body=`<div class="grid">
     <div class="field"><label class="fld">${t('fname')} *</label><div class="secretrow"><input id="e_name" value="${esc(e.name)}" placeholder="OPENAI_API_KEY">
-      <button type="button" id="e_fav" class="ghost favbtn ${e.fav?'on':''}" title="${t('fav_tip')}" onclick="this.textContent=this.classList.toggle('on')?'♥':'♡'">${e.fav?'♥':'♡'}</button></div></div>
+      <button type="button" id="e_fav" class="ghost favbtn ${e.fav?'on':''}" title="${t('fav_tip')}" onclick="this.textContent=this.classList.toggle('on')?'★':'☆'">${e.fav?'★':'☆'}</button></div></div>
     <div class="field"><label class="fld">${t('type')}</label><select id="e_type" onchange="renderFields()">${Object.keys(TYPES).map(x=>`<option ${x===e.type?'selected':''}>${x}</option>`).join('')}</select></div>
     </div><label class="fld">${t('fields')}</label><div id="e_fields"></div><div class="grid">
     <div class="field"><label class="fld">${t('ften')}</label><input id="e_tenant" value="${esc(e.tenant)}"></div>
@@ -2716,7 +2716,7 @@ function modal(title,bodyHtml,actions){
 function closeModal(){ if(window._ov){window._ov.remove();window._ov=null;} }
 // Unsaved-edit guard: snapshot every input of the open modal; a stray outside click / Esc / Back on a
 // changed form keeps it open (shake + hint), an explicit ✕/Cancel asks before discarding.
-const _formSnap=ov=>[...ov.querySelectorAll('.body input,.body select,.body textarea')].map(i=>i.type==='checkbox'?i.checked:i.value).join('\u0000')+(ov.querySelector('.favbtn.on')?'♥':'');
+const _formSnap=ov=>[...ov.querySelectorAll('.body input,.body select,.body textarea')].map(i=>i.type==='checkbox'?i.checked:i.value).join('\u0000')+(ov.querySelector('.favbtn.on')?'★':'');
 function guardModal(){ const ov=window._ov; if(ov) ov._snap=_formSnap(ov); }
 function modalDirty(){ const ov=window._ov; return !!(ov&&ov._snap!=null&&_formSnap(ov)!==ov._snap); }
 function tryClose(explicit){

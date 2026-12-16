@@ -17,6 +17,10 @@ What changed, release by release. Every detail is in
 
 ---
 
+## 1.2.4 — 2026-12-16
+
+Favourites are marked with a gold star (★) instead of a heart, on every surface.
+
 ## 1.2.3 — 2026-12-15
 
 ### Passkeys: stored in the vault, used everywhere

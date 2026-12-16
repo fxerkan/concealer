@@ -88,7 +88,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
   background:var(--ac);color:var(--ink);border:0;font-size:30px;line-height:56px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .frow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .frow input{flex:1}.frow .k{flex:0 0 38%}
-.favbtn{font-size:22px;line-height:1;color:var(--mut,#8a909b);padding:4px 8px}.favbtn.on{color:var(--acc,#ff4d4d)}
+.favbtn{font-size:22px;line-height:1;color:var(--mut,#8a909b);padding:4px 8px}.favbtn.on{color:#f5b301}
 .linkx{color:var(--ac2);background:0;border:0;font-size:14px;padding:6px 2px}
 .kv{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;margin-bottom:8px}
 .kv .kk{color:var(--mut);font-size:12px}.kv .vv{font-family:ui-monospace,Menlo,monospace;word-break:break-all;margin-top:3px}
@@ -150,7 +150,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <div id="s-msg" class="msg"></div>
     <p class="small">The host must be running the <b>concealer service</b> (or <b>concealer lan</b>). Values are end‑to‑end encrypted with your master password; they never travel in plaintext.</p>
   </div>
-  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.3</span></div>
+  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.4</span></div>
 </section>
 
 <!-- UNLOCK: local bundle exists, offline capable -->
@@ -170,7 +170,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
       <button class="btn sec" id="u-reset">Use a different host…</button>
     </div>
   </div>
-  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.3</span></div>
+  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.4</span></div>
 </section>
 
 <!-- VAULT: list -->
@@ -240,7 +240,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <button class="btn sec" id="set-rate">★ Rate concealer</button>
     <button class="btn sec" id="set-support">Support &amp; feedback</button>
     </div>
-    <div class="foot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.3</span></div>
+    <div class="foot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.4</span></div>
   </div>
 </section>
 
@@ -268,7 +268,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <span class="brand" id="e-title">Secret</span>
   </header>
   <div class="pad">
-    <label>Name</label><div class="frow"><input id="e-name" autocapitalize="off"><button class="linkx favbtn" id="e-fav" aria-label="favourite" title="Favourite — shown first in autofill">♡</button></div>
+    <label>Name</label><div class="frow"><input id="e-name" autocapitalize="off"><button class="linkx favbtn" id="e-fav" aria-label="favourite" title="Favourite — shown first in autofill">☆</button></div>
     <label>Type</label>
     <select id="e-type"><!-- populated from TYPES at load --></select>
     <label>Fields</label>
@@ -661,7 +661,7 @@ function afRenderList(){
   const q=$("l-q").value.toLowerCase().trim();
   let rows = live(S.secrets).filter(e => afPass(e) || afUser(e));
   if(q) rows = rows.filter(e => (e.name+" "+(e.url||"")+" "+afUser(e)+" "+(e.tags||[]).join(" ")).toLowerCase().includes(q));
-  rows = rows.map(e => [afMatch(e), e]).sort((x,y) => (y[0]-x[0]) || (!!y[1].fav - !!x[1].fav) || (x[1].name||"").localeCompare(y[1].name||""));   // site match, then ♥
+  rows = rows.map(e => [afMatch(e), e]).sort((x,y) => (y[0]-x[0]) || (!!y[1].fav - !!x[1].fav) || (x[1].name||"").localeCompare(y[1].name||""));   // site match, then ★
   const site = S.af.domain || S.af.pkg || "this app";
   $("l-foot").textContent = "Tap a sign-in to fill it into " + site;
   $("l-empty").style.display = rows.length ? "none" : "block";
@@ -733,7 +733,7 @@ function pkRenderList(){
   $("l-empty").style.display = rows.length ? "none" : "block";
   $("l-empty").textContent = "No concealer passkey for " + S.af.rp + ".";
   $("l-rows").innerHTML = rows.map(e => `<div class="card" data-i="${S.secrets.indexOf(e)}">
-      <div class="crow"><span class="nm">${e.fav?"♥ ":""}${esc(e.fields.username||e.fields.user_display||e.name||"passkey")}</span><span class="type-badge t-passkey">passkey</span></div>
+      <div class="crow"><span class="nm">${e.fav?"★ ":""}${esc(e.fields.username||e.fields.user_display||e.name||"passkey")}</span><span class="type-badge t-passkey">passkey</span></div>
       <div class="sc">${esc(e.name||"")}</div></div>`).join("");
   [...$("l-rows").children].forEach(c => c.onclick = () => pkGet(S.secrets[+c.dataset.i]));
 }
@@ -959,7 +959,7 @@ function openEdit(i, preset){
   $("e-tags").value=(e.tags||[]).join(", "); $("e-url").value=e.url||""; $("e-notes").value=e.notes||"";
   const f=$("e-fields"); f.innerHTML="";
   const entries=urlLast(Object.entries(e.fields||{}));
-  $("e-fav").classList.toggle("on", !!e.fav); $("e-fav").textContent = e.fav ? "♥" : "♡";
+  $("e-fav").classList.toggle("on", !!e.fav); $("e-fav").textContent = e.fav ? "★" : "☆";
   if(entries.length) entries.forEach(([k,v])=> f.appendChild(fieldRow(k,v, isSecretField(e,k))));
   else applyTemplate(e.type||"api_key");   // new secret → auto-create the type's field template
   $("e-del").style.display = i>=0? "flex":"none";
@@ -968,7 +968,7 @@ function openEdit(i, preset){
 // unsaved-edit guard: leaving the editor with changes asks first (Back button, Android back, edge swipe)
 const editSnap = () => [...$("v-edit").querySelectorAll("input,select,textarea")].map(x => x.value).join("\u0000") + $("e-fav").className;
 const editLeaveOk = () => curView() !== "edit" || S.editSnap === editSnap() || confirm("Discard unsaved changes?");
-$("e-fav").onclick = () => { const on = $("e-fav").classList.toggle("on"); $("e-fav").textContent = on ? "♥" : "♡"; };
+$("e-fav").onclick = () => { const on = $("e-fav").classList.toggle("on"); $("e-fav").textContent = on ? "★" : "☆"; };
 $("e-save").onclick = async () => {
   const name=$("e-name").value.trim(); if(!name){ flash($("e-msg"),"Name is required."); return; }
   const fields={}; [...$("e-fields").children].forEach(r=>{
