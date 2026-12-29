@@ -42,7 +42,7 @@ CONCEALER_HOME=/tmp/tv ./concealer get --name A     # token-driven, no prompt
 CONCEALER_HOME=/tmp/tv ./concealer web 8799 &       # web unlock (master pw) holds the key in memory; then curl /api/*
 python3 -c "import py_compile; py_compile.compile('concealer', doraise=True)"   # syntax check
 ```
-Self-checks: `python3 test_agent_install.py`, `python3 test_sync.py` (pair/sync end-to-end between two temp vaults, ssh stubbed via `CONCEALER_SSH`). There are no external test frameworks; verify by exercising the CLI (set `CONCEALER_TOKEN`), the JSON API (curl `/api/unlock` then the rest), and the MCP stdio protocol (`CONCEALER_TOKEN=… ./concealer mcp` with piped JSON‑RPC lines). New commands: `unlock`, `agent register|list|revoke`, `harden`, `recover`, `recovery`.
+Self-checks: `python3 test_agent_install.py`, `python3 test_web_setup.py` (first-run setup in the browser), `python3 test_sync.py` (pair/sync end-to-end between two temp vaults, ssh stubbed via `CONCEALER_SSH`). There are no external test frameworks; verify by exercising the CLI (set `CONCEALER_TOKEN`), the JSON API (curl `/api/unlock` then the rest), and the MCP stdio protocol (`CONCEALER_TOKEN=… ./concealer mcp` with piped JSON‑RPC lines). New commands: `unlock`, `agent register|list|revoke`, `harden`, `recover`, `recovery`.
 
 ## MCP contract
 

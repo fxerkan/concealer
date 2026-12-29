@@ -9,6 +9,18 @@ the same version line. Dates are UTC.
 
 ## [Unreleased]
 
+### Added
+
+- **First-run setup in the browser.** When there is no vault yet, the web page asks for a new master password
+  (at least 10 characters) and shows the recovery codes once, so a home-server install (FygoOS, CasaOS, Unraid)
+  needs no terminal. Over the LAN it works only when `CONCEALER_WEB_SETUP=1` is set (the container image sets it),
+  only through an IP address or a local name, and never once a vault exists.
+
+### Fixed
+
+- The container image gets a version tag on every release (`ghcr.io/fxerkan/concealer:<version>`). Tags made by the
+  release workflow did not start the image build.
+
 ## [1.2.4] - 2026-12-16
 
 ### Changed

@@ -76,7 +76,7 @@ a{color:var(--acc);text-decoration:none}
 #login .foot{margin:22px 0 0;font-size:12px;color:var(--mut);text-align:center}
 #login .foot a{color:var(--mut);text-decoration:none}#login .foot a:hover{color:var(--acc)}
 #login .foot .ac{color:var(--acc)}
-.pwrow{display:flex;gap:8px}.pwrow input{flex:1}
+.pwrow{display:flex;gap:8px}.pwrow input{flex:1}#login [hidden]{display:none!important}
 
 header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
 header .brand{font-size:20px;display:inline-flex;align-items:center}
@@ -398,10 +398,15 @@ pre.code code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-hei
     <h1 class="brand"><svg viewBox="0 0 512 512" width="34" height="34" style="vertical-align:-8px;margin-right:4px"><rect width="512" height="512" rx="116" fill="#0a0b0d"/><rect x="12" y="12" width="488" height="488" rx="104" fill="none" stroke="#20242c" stroke-width="2"/><rect x="128" y="176" width="176" height="38" rx="19" fill="#272c35"/><rect x="128" y="232" width="256" height="52" rx="26" fill="#ff4d4d"/><rect x="128" y="302" width="136" height="38" rx="19" fill="#272c35"/></svg>conceal<span class="ac">er</span></h1>
     <p data-i18n="login_sub">Lokal secret vault — master password ile aç</p>
     <p class="cli">$ <b>cer</b> <span class="m">web</span> · <span class="m">tui</span> · <span class="m">mcp</span> · <span class="m">agent</span></p>
+    <p id="setupintro" hidden data-i18n="setup_intro"></p>
     <div class="pwrow">
       <input id="pw" type="password" data-i18n-ph="master_pw" placeholder="Master password" autofocus onkeydown="if(event.key==='Enter')unlock()">
       <button class="ghost" onclick="togglePw('pw',this)">👁</button>
     </div>
+    <div class="pwrow" id="pw2row" hidden style="margin-top:8px">
+      <input id="pw2" type="password" data-i18n-ph="setup_repeat" placeholder="Repeat master password" autocomplete="new-password" onkeydown="if(event.key==='Enter')unlock()">
+    </div>
+    <div id="setupcodes" hidden></div>
     <div id="loginerr" style="color:var(--bad);margin-top:10px;min-height:18px"></div>
     <button class="primary" id="unlockbtn" style="width:100%;margin-top:8px" data-i18n="unlock" onclick="unlock()">Aç</button>
     <button id="pkbtn" style="width:100%;margin-top:8px" hidden onclick="passkeyUnlock()"><svg class="bio-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg><span data-i18n="pk_unlock">Unlock with passkey / Touch ID</span></button>
@@ -825,6 +830,9 @@ const I18N={
   af_once:"Bir kez izin ver",af_task:"Bu görev boyunca izin ver",af_deny:"Reddet",
   af_approved:"onaylandı",af_denied:"reddedildi",
   login_sub:"YZ kodlama çağı için yerel gizli bilgi yöneticisi.",master_pw:"Master password",unlock:"Aç",
+  setup_intro:"İlk kurulum: kasanı açacak ana parolayı belirle. En az 10 karakter olsun.",setup_repeat:"Ana parolayı tekrarla",setup_btn:"Kasayı oluştur",
+  setup_weak:"En az 10 karakter gir.",setup_mismatch:"Parolalar aynı değil.",setup_wait:"Kasa oluşturuluyor…",setup_exists:"Bu kasa zaten kurulu. Ana parolanla aç.",setup_fail:"Kasa oluşturulamadı",
+  setup_codes:"Kurtarma kodların. Yalnızca bir kez gösterilir, şimdi başka bir yere kaydet. Ana parolanı unutursan kasayı bunlardan biri açar.",setup_saved:"Kodları kaydettim, devam et",
   wrong_pw:"Yanlış master password.",locked_wait:s=>`Çok fazla hatalı deneme — ${s} sn bekleyin.`,secrets:"Sırlar",audit_log:"Denetim Kayıtları",lock:"🔒 Kilitle",filters:"Filtreler",search:"ara",
   search_secrets:"🔎 ara: ad, url, etiket, not…",all_types:"tüm tipler",new_secret:"+ Yeni Sır",
   th_name:"Ad",th_type:"Tip",th_scope:"Kapsam (tenant/proje/ortam/repo)",th_tags:"Etiketler",th_updated:"Güncellendi",th_created:"Oluşturuldu",th_actions:"İşlemler",
@@ -948,6 +956,9 @@ const I18N={
   af_once:"Approve once",af_task:"Approve for this task",af_deny:"Deny",
   af_approved:"approved",af_denied:"denied",
   login_sub:"The local-only secret manager for the AI-coding era.",master_pw:"Master password",unlock:"Unlock",
+  setup_intro:"First run: choose the master password that opens your vault. Use at least 10 characters.",setup_repeat:"Repeat master password",setup_btn:"Create vault",
+  setup_weak:"Use at least 10 characters.",setup_mismatch:"The passwords do not match.",setup_wait:"Creating the vault…",setup_exists:"This vault is already set up. Unlock it with your master password.",setup_fail:"The vault could not be created",
+  setup_codes:"Your recovery codes. They are shown only once, so save them somewhere else now. One of them opens the vault if you forget the master password.",setup_saved:"I saved the codes, continue",
   wrong_pw:"Wrong master password.",locked_wait:s=>`Too many wrong attempts — wait ${s}s.`,secrets:"Secrets",audit_log:"Audit Logs",lock:"🔒 Lock",filters:"Filters",search:"search",
   search_secrets:"🔎 search: name, url, tag, notes…",all_types:"all types",new_secret:"+ New Secret",
   th_name:"Name",th_type:"Type",th_scope:"Scope (tenant/project/env/repo)",th_tags:"Tags",th_updated:"Updated",th_created:"Created",th_actions:"Actions",
@@ -1153,7 +1164,29 @@ function tagChip(name){
 
 // ---------- auth / idle ----------
 let _lockTimer=null;
+// First run (no vault yet): the unlock card asks for a new master password twice, then shows the
+// recovery codes once. The server refuses /api/setup as soon as a vault exists.
+let _setup=false;
+function setupMode(on){ _setup=on; $('#setupintro').hidden=$('#pw2row').hidden=!on; $('#pw2').value='';
+  const b=$('#unlockbtn'); b.dataset.i18n=on?'setup_btn':'unlock'; b.textContent=t(b.dataset.i18n); if(on)$('#pkbtn').hidden=true; }
+async function setup(){
+  const pw=$('#pw').value, err=$('#loginerr'), btn=$('#unlockbtn');
+  if(pw.length<10){ err.textContent=t('setup_weak'); return; }
+  if(pw!==$('#pw2').value){ err.textContent=t('setup_mismatch'); return; }
+  btn.disabled=true; err.textContent=t('setup_wait');
+  let r,d={}; try{ r=await fetch('/api/setup',{method:'POST',body:JSON.stringify({pw})}); d=await r.json().catch(()=>({})); }catch(e){}
+  btn.disabled=false;
+  if(!r||!r.ok){ err.textContent=d.error==='exists'?t('setup_exists'):t('setup_fail')+(d.error?' ('+d.error+')':''); if(d.error==='exists')setupMode(false); return; }
+  err.textContent=''; $('#pw').value=$('#pw2').value='';
+  document.querySelectorAll('#login .pwrow,#setupintro,#unlockbtn').forEach(e=>e.hidden=true);
+  const box=$('#setupcodes'); box.hidden=false;
+  box.innerHTML=`<p><b>${t('setup_codes')}</b></p><pre id="codelist" style="text-align:left;user-select:all;overflow-x:auto">${d.codes.map((c,i)=>`${i+1}. ${esc(c)}`).join('\n')}</pre>
+    <button class="primary" style="width:100%" onclick="setupDone()">${t('setup_saved')}</button>`;
+}
+function setupDone(){ $('#setupcodes').innerHTML=''; $('#setupcodes').hidden=true; setupMode(false);
+  document.querySelectorAll('#login .pwrow:not(#pw2row),#unlockbtn').forEach(e=>e.hidden=false); showApp(); }
 async function unlock(){
+  if(_setup) return setup();
   const r=await fetch('/api/unlock',{method:'POST',body:JSON.stringify({pw:$('#pw').value})});
   return afterUnlock(r);
 }
@@ -2786,7 +2819,7 @@ function renderLoginBg(){
   setTheme(localStorage.getItem('concealer_theme')||'dark');
   setLang(localStorage.getItem('concealer_lang')||'tr');
   const s=await (await fetch('/api/session')).json();
-  if(s.unlocked)showApp(s.remaining); else showLogin();
+  if(s.unlocked)showApp(s.remaining); else { showLogin(); if(s.setup)setupMode(true); }
 })();
 </script>
 </body>

@@ -141,6 +141,12 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh workflow run publish-extension.yml -f publish=true || echo "extension publish not dispatched (CWS not configured yet)"
 
+      # Same reason: the tag above was pushed with GITHUB_TOKEN, so docker.yml's `push: tags` never fires.
+      - name: Build the container image for this version
+        if: steps.check.outputs.exists == 'false'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh workflow run docker.yml --ref "${{ steps.v.outputs.tag }}"
+
       # Reconcile the tap formula to the current VERSION. Runs every time (not gated on
       # the release-exists check) so a stale tap self-heals; commits only if it changed.
       # Plain curl+sed+git — no third-party action (mislav@v3 returns HTTP 303 on some PATs).
