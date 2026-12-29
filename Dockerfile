@@ -1,5 +1,5 @@
 # concealer web UI for a home server (Unraid, CasaOS, ...). The vault lives in the /vault volume.
-# First run: docker exec -it <container> concealer init
+# First run: open the web page and choose a master password (or: docker exec -it <container> concealer init).
 FROM python:3.13-slim
 ARG TARGETARCH
 ARG SOPS_VERSION=3.13.3
@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends age expect curl
 WORKDIR /app
 COPY concealer webui.html ./
 RUN chmod 755 concealer && ln -s /app/concealer /usr/local/bin/concealer && ln -s /app/concealer /usr/local/bin/cer
-ENV CONCEALER_HOME=/vault CONCEALER_NO_OPEN=1 PYTHONUNBUFFERED=1
+ENV CONCEALER_HOME=/vault CONCEALER_NO_OPEN=1 CONCEALER_WEB_SETUP=1 PYTHONUNBUFFERED=1
 VOLUME /vault
 EXPOSE 8788
 # LAN gateway on 8788 (private-network clients only) in front of the loopback web UI on 8787.

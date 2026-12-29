@@ -1888,14 +1888,14 @@ def _banner():
     print(_c("  local-only secret manager  ·  v" + VERSION, "38;5;203"))
     print()
 
-def init(force=False):
+def vault_exists():
     # A hardened vault has no KEY on disk (only BACKUP) — checking KEY alone let `init` walk straight
     # over an existing vault and generate a fresh keypair, orphaning the secrets. Check both.
-    if (os.path.exists(KEY) or os.path.exists(BACKUP)) and not force:
-        sys.exit("already set up.\nto reinstall: concealer init --force")
-    _banner()
-    print(_c("Setting up vault…", "1") + f"  ({HOME})\n")
-    print(_c("Step 1/2", "38;5;203;1") + " — set a master password (this opens the vault; if lost you need a recovery code).")
+    return os.path.exists(KEY) or os.path.exists(BACKUP)
+
+def create_vault(pw, source="cli"):
+    """Create a new, hardened vault protected by pw. Returns (recovery codes, key text, public key).
+    Replaces the key files that are there: the caller checks vault_exists() / --force first."""
     os.makedirs(os.path.dirname(KEY), exist_ok=True)
     if sys.platform.startswith("win"):
         import concealer_win; concealer_win.secure_dir(os.path.dirname(KEY))  # user-only ACL (chmod 0600 is a no-op on Windows)
@@ -1907,7 +1907,6 @@ def init(force=False):
     pub = next(w for w in (r.stderr + r.stdout).split() if w.startswith("age1"))
     with open(PUBKEY, "w") as f: f.write(pub + "\n")
     keytext = open(KEY).read()
-    pw = _ask_new_password()
     rc, err = _age_pw(["-p", "-o", BACKUP, KEY], pw, confirm=True)
     if rc: sys.exit(f"password-protected backup could not be created: {err.strip()}")
     write_master(pw); _audit_key()
@@ -1916,13 +1915,22 @@ def init(force=False):
     codes = _gen_codes(); write_recovery(codes, keytext)
     with open(SOPSCFG, "w") as f:
         f.write("creation_rules:\n  - path_regex: \\.enc\\.(yaml|yml|json)$\n" f'    age: "{pub}"\n')
-    save({"secrets": []}); audit("init", source="cli")
+    save({"secrets": []}); audit("init", source=source)
     with open(os.path.join(HOME, ".gitignore"), "w") as f:
         f.write("keys/age-key.txt\nkeys/audit.key\nkeys/audit.head\nkeys/recovery.json\nkeys/agents.json\nkeys/ratestate.json\nkeys/backup.json\n")
+    # key-at-rest: remove the age private key from disk (only the encrypted BACKUP remains).
+    os.remove(KEY); audit("harden", source=source)
+    return codes, keytext, pub
+
+def init(force=False):
+    if vault_exists() and not force:
+        sys.exit("already set up.\nto reinstall: concealer init --force")
+    _banner()
+    print(_c("Setting up vault…", "1") + f"  ({HOME})\n")
+    print(_c("Step 1/2", "38;5;203;1") + " — set a master password (this opens the vault; if lost you need a recovery code).")
+    codes, keytext, pub = create_vault(_ask_new_password())
     print("\n" + _c("Step 2/2", "38;5;203;1") + " — save the recovery codes (below, shown ONLY once).")
     _print_codes(codes)
-    # key-at-rest: remove the age private key from disk (only the encrypted BACKUP remains).
-    os.remove(KEY); audit("harden", source="cli")
     tok = mint_token(keytext, "cli", "cli", ttl=TOKEN_TTL)
     print("\n" + _c("✓ Done.", "38;5;40;1") + f"  KEY-AT-REST on — the vault key is no longer plaintext on disk.")
     print(f"  public key: {pub}\n")
@@ -3767,6 +3775,22 @@ def _lan_is_private(ip):
     except ValueError: return False
     return a.is_private or a.is_loopback or a.is_link_local
 
+def _lan_name_ok(host):
+    """True when a Host header is an IP address or a local-only name. A foreign domain that resolves to a
+    private address (DNS rebinding) must not reach the first-run setup and choose the master password."""
+    import ipaddress
+    h = host.strip().lower()
+    h = h[1:h.find("]")] if h.startswith("[") else h.rsplit(":", 1)[0]
+    try: ipaddress.ip_address(h); return True
+    except ValueError: return bool(h) and ("." not in h or h.endswith((".local", ".lan", ".home.arpa", ".ts.net")))
+
+def _lan_setup_ok(headers):
+    """First-run setup over the LAN: opt-in (CONCEALER_WEB_SETUP=1, set in the container image), local
+    names only, and never from another site's page."""
+    host, origin = headers.get("Host") or "", headers.get("Origin")
+    return _truthy(os.environ.get("CONCEALER_WEB_SETUP")) and _lan_name_ok(host) \
+        and (not origin or origin.split("://", 1)[-1].lower() == host.lower())
+
 def _lan_backend_cmd():
     """Path to the web-serving instance to run as backend. Prefer an installed
     `concealer`/`cer` on PATH that ISN'T this checkout, so the LAN bridge opens the
@@ -3817,6 +3841,9 @@ def serve_lan(lan_port, web_port):
         def _relay(self):
             if not _lan_is_private(self.client_address[0]):
                 self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
+            if self.path.split("?", 1)[0] == "/api/setup" and not _lan_setup_ok(self.headers):
+                self.close_connection = True   # the body was not read: don't parse it as the next request
+                self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(n) if n else None
             hdrs = {k: v for k, v in self.headers.items() if k.lower() not in _LAN_HOP}
@@ -3825,7 +3852,7 @@ def serve_lan(lan_port, web_port):
             req = urllib.request.Request(f"http://{backend}{self.path}", data=body,
                                          headers=hdrs, method=self.command)
             try:
-                with urllib.request.urlopen(req, timeout=30) as r: self._send(r.status, r.headers, r.read())
+                with urllib.request.urlopen(req, timeout=120) as r: self._send(r.status, r.headers, r.read())
             except urllib.error.HTTPError as e:              # pass 4xx/5xx (e.g. wrong password) through verbatim
                 self._send(e.code, e.headers, e.read())
             except Exception:
@@ -3975,6 +4002,8 @@ _SESS_KEY = {}   # token -> decrypted age key text (on a hardened vault; in memo
 # ponytail: flat cooldown, single IP key — enough for a local single-user app. Upgrade path:
 # exponential backoff or per-account escalation if this ever faces a real network attacker.
 UNLOCK_MAX, UNLOCK_COOLDOWN = 5, 300
+SETUP_MIN_PW = 10               # web first-run setup: shortest master password it takes
+_SETUP_LOCK = threading.Lock()  # one first-run setup at a time
 _UNLOCK_FAIL = {}   # ip -> [fail_count, locked_until_epoch]
 
 def _unlock_locked_for(ip):
@@ -4428,7 +4457,7 @@ def serve_web(port):
                 self.end_headers(); self.wfile.write(page); return
             if path == "/api/session":
                 tok = self._tok(); up = bool(tok and valid(tok))
-                return self._json({"unlocked": up, "idle": CFG["idle"], "remaining": remaining(tok or ""), "version": VERSION})
+                return self._json({"unlocked": up, "setup": not vault_exists(), "idle": CFG["idle"], "remaining": remaining(tok or ""), "version": VERSION})
             if path == "/api/serverinfo":          # unauthenticated identity for device discovery — id/label/version only, NO secret
                 si = server_info()
                 return self._json({"ok": True, "id": si["id"], "name": si.get("label", ""), "version": VERSION})
@@ -4560,6 +4589,19 @@ def serve_web(port):
                 self._json({"ok": True}); self.wfile.flush()
                 threading.Thread(target=lambda: (time.sleep(0.2), os._exit(0)), daemon=True).start()
                 return
+            if path == "/api/setup":       # first run without a terminal: only while there is no vault at all
+                pw = self._body().get("pw")
+                if not isinstance(pw, str) or len(pw) < SETUP_MIN_PW or any(ord(c) < 32 for c in pw):
+                    return self._json({"error": "weak"}, 400)
+                if not _SETUP_LOCK.acquire(blocking=False): return self._json({"error": "busy"}, 409)
+                try:
+                    if vault_exists(): return self._json({"error": "exists"}, 409)
+                    try: codes, keytext, _pub = create_vault(pw, source="web")
+                    except (Exception, SystemExit) as e: return self._json({"error": scrub(str(e))}, 500)
+                finally: _SETUP_LOCK.release()
+                tok = _secrets.token_urlsafe(18); _SESSIONS[tok] = time.time(); _SESS_KEY[tok] = keytext
+                # the codes go out once, in this response; on disk they exist only hashed (recovery.json)
+                return self._json({"ok": True, "codes": codes}, cookie=f"tok={tok}; HttpOnly; Path=/; SameSite=Strict")
             if path == "/api/unlock":
                 ip = self.client_address[0] if self.client_address else "?"
                 wait = _unlock_locked_for(ip)
