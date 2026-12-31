@@ -1,0 +1,1 @@
+API anahtarların, token’ların ve .env değerlerin telefonunda şifreli dursun, bilgisayarınla kendi Wi‑Fi’ın üzerinden senkronize olsun. Hesap ve bulut yok.

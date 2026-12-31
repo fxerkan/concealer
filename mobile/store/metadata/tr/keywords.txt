@@ -1,1 +1,1 @@
-secret,api key,parola,geliştirici,kasa,çevrimdışı,yerel,token,gizlilik,vault
+anahtarı,key,token,parola,password,manager,vault,env,ssh,geliştirici,yerel,gizli,saklama,defteri

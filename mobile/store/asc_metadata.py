@@ -65,7 +65,7 @@ def upsert_text(src,loc):
         # support_url.txt holds a mailto address; App Store needs an http(s) URI
         "supportUrl":"https://concealer.fxerkan.com",
         "marketingUrl":rd(f"{M}/{src}/marketing_url.txt","https://concealer.fxerkan.com"),
-        "promotionalText":rd(f"{M}/{src}/subtitle.txt")[:170],
+        "promotionalText":rd(f"{M}/{src}/promotional_text.txt")[:170],
     }
     attrs={k:v for k,v in attrs.items() if v}
     if loc in locs:
@@ -75,6 +75,27 @@ def upsert_text(src,loc):
         r=post(f"{BASE}/v1/appStoreVersionLocalizations",{"data":{"type":"appStoreVersionLocalizations","attributes":{**attrs,"locale":loc},
             "relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":VID}}}}})
         locs[loc]=r["data"]["id"]; print(f"  text {loc}: created")
+
+# Name and subtitle live on the app info record, not on the version. Apple only accepts
+# changes to them while a new version is being prepared.
+infos=get(f"{BASE}/v1/apps/{APP_ID}/appInfos")["data"]
+INFO=next((i["id"] for i in infos if (i["attributes"].get("appStoreState") or i["attributes"].get("state")) in EDITABLE), None)
+info_locs={l["attributes"]["locale"]:l["id"] for l in get(f"{BASE}/v1/appInfos/{INFO}/appInfoLocalizations")["data"]} if INFO else {}
+
+def upsert_info(src,loc):
+    attrs={"name":rd(f"{M}/{src}/name.txt"),"subtitle":rd(f"{M}/{src}/subtitle.txt")}
+    attrs={k:v for k,v in attrs.items() if v}
+    for k,v in attrs.items():
+        if len(v)>30: raise SystemExit(f"{src}/{k}.txt is {len(v)} characters, the App Store allows 30")
+    if not INFO:
+        print(f"  name/subtitle {loc}: skipped, no editable app info (create a new version first)"); return
+    if loc in info_locs:
+        patch(f"{BASE}/v1/appInfoLocalizations/{info_locs[loc]}",{"data":{"type":"appInfoLocalizations","id":info_locs[loc],"attributes":attrs}})
+        print(f"  name/subtitle {loc}: patched")
+    else:
+        r=post(f"{BASE}/v1/appInfoLocalizations",{"data":{"type":"appInfoLocalizations","attributes":{**attrs,"locale":loc},
+            "relationships":{"appInfo":{"data":{"type":"appInfos","id":INFO}}}}})
+        info_locs[loc]=r["data"]["id"]; print(f"  name/subtitle {loc}: created")
 
 def screenshot_set(locid):
     sets=get(f"{BASE}/v1/appStoreVersionLocalizations/{locid}/appScreenshotSets")["data"]
@@ -97,6 +118,7 @@ def upload_shot(setid,path):
         "attributes":{"uploaded":True,"sourceFileChecksum":hashlib.md5(data).hexdigest()}}})
 
 for src,loc in LOCALES.items():
+    upsert_info(src,loc)
     upsert_text(src,loc)
 
 for src,loc in LOCALES.items():

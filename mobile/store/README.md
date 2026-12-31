@@ -4,7 +4,7 @@ Everything needed to publish the concealer mobile app (`com.fxerkan.concealer`).
 Apple Team `96RZX28T7X` · support `concealer@fxerkan.com`.
 
 ## Contents
-- `metadata/en-US/`, `metadata/tr/` — name, subtitle, short + full description, keywords, release notes, URLs (fastlane / EAS-compatible layout).
+- `metadata/en-US/`, `metadata/tr/` — name, subtitle, promotional text, short + full description, keywords, release notes, URLs (fastlane / EAS-compatible layout).
 - `feature-graphic.png` — Google Play feature graphic (1024×500).
 - `app-icon-1024.png` — store icon (also `../assets/icon.png`).
 - `screenshots/ios/`, `screenshots/android/` — device screenshots.
