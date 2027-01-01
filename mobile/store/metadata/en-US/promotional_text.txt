@@ -1,0 +1,1 @@
+Keep API keys, tokens and .env values encrypted on your phone and sync them with your computer over your own Wi‑Fi. No account, no cloud.

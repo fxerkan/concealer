@@ -80,9 +80,12 @@ jobs:
   ios:
     # App Store requires the current iOS SDK (iOS 27 SDK / Xcode 27 from April 2027, ITMS-90725).
     runs-on: xcode-27
+    outputs:
+      build: ${{ steps.build.outputs.number }}
     steps:
       - uses: actions/checkout@v4
-      - run: echo "IOS_BUILD_NUMBER=$(date +%s)" >> "$GITHUB_ENV"
+      - id: build
+        run: N=$(date +%s); echo "IOS_BUILD_NUMBER=$N" >> "$GITHUB_ENV"; echo "number=$N" >> "$GITHUB_OUTPUT"
       - uses: maxim-lobanov/setup-xcode@v1
         with: { xcode-version: latest-stable }
       - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
@@ -119,16 +122,21 @@ jobs:
           APPLE_ASC_API_KEY_ISSUER_ID: ${{ secrets.APPLE_ASC_API_KEY_ISSUER_ID }}
           APPLE_ASC_API_KEY_P8_PRIVATE_KEY: ${{ secrets.APPLE_ASC_API_KEY_P8_PRIVATE_KEY }}
         run: bash mobile/store/ios_resign_upload.sh
+
+  # Texts + build onto the App Store draft; never submits for review. Screenshots stay as they are in
+  # App Store Connect: a language without any uses the primary language's set.
+  ios-listing:
+    needs: ios
+    if: ${{ inputs.push_ios_listing }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - name: Push App Store listing
-        if: ${{ inputs.push_ios_listing }}
         env:
+          IOS_BUILD_NUMBER: ${{ needs.ios.outputs.build }}
           APPLE_ASC_API_KEY_KEY_ID: ${{ secrets.APPLE_ASC_API_KEY_KEY_ID }}
           APPLE_ASC_API_KEY_ISSUER_ID: ${{ secrets.APPLE_ASC_API_KEY_ISSUER_ID }}
           APPLE_ASC_API_KEY_P8_PRIVATE_KEY: ${{ secrets.APPLE_ASC_API_KEY_P8_PRIVATE_KEY }}
         run: |
           python3 -m pip install --quiet requests cryptography
-          mkdir -p /tmp/iosshots; i=0
-          for f in $(ls mobile/store/screenshots/ios/*.jpeg | sort); do
-            i=$((i+1)); sips -s format png -z 2688 1242 "$f" --out "/tmp/iosshots/$(printf '%02d' $i).png" >/dev/null
-          done
           python3 mobile/store/asc_metadata.py

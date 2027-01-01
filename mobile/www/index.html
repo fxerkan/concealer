@@ -150,7 +150,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <div id="s-msg" class="msg"></div>
     <p class="small">The host must be running the <b>concealer service</b> (or <b>concealer lan</b>). Values are end‑to‑end encrypted with your master password; they never travel in plaintext.</p>
   </div>
-  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.4</span></div>
+  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.5</span></div>
 </section>
 
 <!-- UNLOCK: local bundle exists, offline capable -->
@@ -170,7 +170,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
       <button class="btn sec" id="u-reset">Use a different host…</button>
     </div>
   </div>
-  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.4</span></div>
+  <div class="lfoot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.5</span></div>
 </section>
 
 <!-- VAULT: list -->
@@ -237,10 +237,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     </div>
     <div class="sect">
     <h2>About</h2>
+    <div id="set-updbox" style="display:none">
+      <button class="btn sec" id="set-upd"></button>
+      <p class="hint" id="set-updhint"></p>
+    </div>
     <button class="btn sec" id="set-rate">★ Rate concealer</button>
     <button class="btn sec" id="set-support">Support &amp; feedback</button>
     </div>
-    <div class="foot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.4</span></div>
+    <div class="foot">conceal<span class="ac">er</span> · <span class="verlink" data-ver>v1.2.5</span></div>
   </div>
 </section>
 
@@ -299,6 +303,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac2)}
     <div class="modalt">Delete this secret?</div>
     <div class="modald" id="modal-text"></div>
     <div class="rowb"><button class="btn sec" id="modal-no">Cancel</button><button class="btn danger" id="modal-yes">Delete</button></div>
+  </div>
+</div>
+
+<!-- NEW VERSION (asked from the store once a day, see checkUpdate) -->
+<div id="upd" class="modal" role="dialog" aria-modal="true" aria-labelledby="upd-t" style="display:none">
+  <div class="modalbox">
+    <div class="modalt" id="upd-t"></div>
+    <div class="modald" id="upd-cur" style="margin-bottom:12px"></div>
+    <label style="margin-top:0">What's new</label>
+    <div id="upd-notes" style="max-height:38vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:14px;margin:4px 0 16px"></div>
+    <button class="btn" id="upd-go" style="margin-top:0">Update now</button>
+    <div class="rowb" style="margin-top:8px"><button class="btn sec" id="upd-later">Later</button><button class="btn sec" id="upd-skip">Skip this version</button></div>
   </div>
 </div>
 
@@ -865,6 +881,9 @@ function openSettings(){
   $("set-biolabel").textContent = bioName() + " unlock";
   $("set-bio").textContent = (bioOn() ? "Turn off " : "Turn on ") + bioName() + " unlock";
   flash($("set-msg"),""); show("settings");
+  $("set-updbox").style.display = Upd ? "block" : "none";
+  $("set-upd").textContent = updOn() ? "✓ Checks for new versions" : "Check for new versions";
+  $("set-updhint").textContent = "Once a day the app asks " + (platform()==="ios" ? "the App Store" : "Google Play") + " whether a newer version is out. Nothing from your vault is sent. " + (updOn() ? "Tap to turn it off." : "It is off now.");
   afStatus();
 }
 async function afStatus(){
@@ -1015,6 +1034,31 @@ function relTime(iso){
 if(_Plugins.App && _Plugins.App.getInfo) _Plugins.App.getInfo().then(i => document.querySelectorAll("[data-ver]").forEach(el => el.textContent = "v" + i.version)).catch(()=>{});
 [...document.querySelectorAll(".verlink")].forEach(el => el.onclick = () => openExternal("https://github.com/fxerkan/concealer"));
 
+// ---- new version window: the native side asks the phone's own store (App Store / Google Play) which version
+// is live, at most once a day. The store link is fixed in the binary, like Rate; the answer only fills in text. ----
+const Upd = _Plugins.ConcealerUpdate;
+const updOn = () => LS.get("upd") !== "0";
+const verAfter = (a,b) => { const x=String(a).split(".").map(Number), y=String(b).split(".").map(Number);
+  for(let i=0;i<Math.max(x.length,y.length);i++){ const d=(x[i]||0)-(y[i]||0); if(d) return d>0; } return false; };
+async function checkUpdate(){
+  if(!Upd || S.af || !updOn()) return;
+  const age = Date.now() - (+LS.get("upd-at")||0);
+  if(age >= 0 && age < 864e5) return;
+  let r, cur=""; try{ cur = (await _Plugins.App.getInfo()).version; r = await Upd.check(); }catch{ return; }   // offline or not from the store: stay quiet
+  LS.set("upd-at", Date.now());
+  // iOS answers with a version and its notes, Play only with "there is a newer build"
+  if(!r || !r.id || r.id === LS.get("upd-skip") || (r.version && !verAfter(r.version, cur))) return;
+  $("upd-t").textContent = r.version ? "concealer " + r.version + " is out" : "A new version is out";
+  $("upd-cur").textContent = "You have " + cur;
+  $("upd-notes").textContent = r.notes || "Improvements and fixes. The store page has the details.";
+  $("upd").dataset.id = r.id; $("upd").style.display = "flex";
+}
+const updClose = () => { $("upd").style.display = "none"; };
+$("upd-later").onclick = updClose;
+$("upd-skip").onclick = () => { LS.set("upd-skip", $("upd").dataset.id); updClose(); };
+$("upd-go").onclick = () => { updClose(); platform()==="ios" ? Upd.open() : openExternal(RATE_URL.android); };
+$("set-upd").onclick = () => { LS.set("upd", updOn() ? "0" : "1"); openSettings(); };
+
 // ---- theme (red default / matrix green) — mirrors the web/TUI ----
 function setTheme(name){
   if(name==="matrix") document.documentElement.setAttribute("data-theme","matrix");
@@ -1030,12 +1074,13 @@ function boot(){
   if(LS.get("bundle")){ showUnlock(); }
   else { showSetup(false); }
 }
-Promise.all([bioProbe(), afProbe()]).then(pullShared).then(boot);
+Promise.all([bioProbe(), afProbe()]).then(pullShared).then(boot).then(checkUpdate);
 
 // ---- Android hardware/gesture back: navigate to the previous screen instead of closing the app ----
 function curView(){ return views.find(v => $("v-"+v).classList.contains("on")); }
 function goBack(){
   if(S.af){ AF.done(); return; }   // leaving the autofill screen returns to the app being filled
+  if($("upd").style.display === "flex") return updClose();
   if($("modal").style.display === "flex"){ $("modal").style.display="none"; return; }
   switch(curView()){
     case "detail":  openList(); break;

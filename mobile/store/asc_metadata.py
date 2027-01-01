@@ -8,6 +8,8 @@ directly with `cryptography`, no PyJWT). Run through the vault:
     python3 mobile/store/asc_metadata.py
 
 Text is authoritative; screenshots are best-effort (per-image, won't abort text).
+Opens the version from mobile/package.json as a draft when there is none to edit, and attaches
+the build named by IOS_BUILD_NUMBER once Apple has processed it. It never submits for review.
 """
 import os, time, json, base64, hashlib, glob
 import requests
@@ -53,7 +55,12 @@ def post(u,body): return _ck(requests.post(u,headers={**H,"Content-Type":"applic
 # editable iOS version
 vers=get(f"{BASE}/v1/apps/{APP_ID}/appStoreVersions",params={"filter[platform]":"IOS","limit":"20"})["data"]
 EDITABLE={"PREPARE_FOR_SUBMISSION","DEVELOPER_REJECTED","REJECTED","METADATA_REJECTED","INVALID_BINARY","WAITING_FOR_REVIEW"}
-ver=next((v for v in vers if v["attributes"]["appStoreState"] in EDITABLE), vers[0])
+WANT=json.load(open("mobile/package.json"))["version"]
+ver=next((v for v in vers if v["attributes"]["appStoreState"] in EDITABLE), None)
+if not ver:   # never fall back to the live version: its promotional text would change at once
+    ver=post(f"{BASE}/v1/appStoreVersions",{"data":{"type":"appStoreVersions","attributes":{"platform":"IOS","versionString":WANT},
+        "relationships":{"app":{"data":{"type":"apps","id":APP_ID}}}}})["data"]; print("created draft version",WANT)
+if ver["attributes"]["versionString"]!=WANT: raise SystemExit(f"the editable version is {ver['attributes']['versionString']}, this build is {WANT}")
 VID=ver["id"]; print("version",ver["attributes"]["versionString"],ver["attributes"]["appStoreState"],VID)
 
 locs={l["attributes"]["locale"]:l["id"] for l in get(f"{BASE}/v1/appStoreVersions/{VID}/appStoreVersionLocalizations")["data"]}
@@ -65,9 +72,12 @@ def upsert_text(src,loc):
         # support_url.txt holds a mailto address; App Store needs an http(s) URI
         "supportUrl":"https://concealer.fxerkan.com",
         "marketingUrl":rd(f"{M}/{src}/marketing_url.txt","https://concealer.fxerkan.com"),
-        "promotionalText":rd(f"{M}/{src}/subtitle.txt")[:170],
+        "promotionalText":rd(f"{M}/{src}/promotional_text.txt")[:170],
+        "whatsNew":rd(f"{M}/{src}/release_notes.txt"),
     }
     attrs={k:v for k,v in attrs.items() if v}
+    if loc not in locs:   # a new app info language can open the version's page for it too
+        locs.update({l["attributes"]["locale"]:l["id"] for l in get(f"{BASE}/v1/appStoreVersions/{VID}/appStoreVersionLocalizations")["data"]})
     if loc in locs:
         patch(f"{BASE}/v1/appStoreVersionLocalizations/{locs[loc]}",{"data":{"type":"appStoreVersionLocalizations","id":locs[loc],"attributes":attrs}})
         print(f"  text {loc}: patched")
@@ -75,6 +85,27 @@ def upsert_text(src,loc):
         r=post(f"{BASE}/v1/appStoreVersionLocalizations",{"data":{"type":"appStoreVersionLocalizations","attributes":{**attrs,"locale":loc},
             "relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":VID}}}}})
         locs[loc]=r["data"]["id"]; print(f"  text {loc}: created")
+
+# Name and subtitle live on the app info record, not on the version. Apple only accepts
+# changes to them while a new version is being prepared.
+infos=get(f"{BASE}/v1/apps/{APP_ID}/appInfos")["data"]
+INFO=next((i["id"] for i in infos if (i["attributes"].get("appStoreState") or i["attributes"].get("state")) in EDITABLE), None)
+info_locs={l["attributes"]["locale"]:l["id"] for l in get(f"{BASE}/v1/appInfos/{INFO}/appInfoLocalizations")["data"]} if INFO else {}
+
+def upsert_info(src,loc):
+    attrs={"name":rd(f"{M}/{src}/name.txt"),"subtitle":rd(f"{M}/{src}/subtitle.txt")}
+    attrs={k:v for k,v in attrs.items() if v}
+    for k,v in attrs.items():
+        if len(v)>30: raise SystemExit(f"{src}/{k}.txt is {len(v)} characters, the App Store allows 30")
+    if not INFO:
+        print(f"  name/subtitle {loc}: skipped, no editable app info (create a new version first)"); return
+    if loc in info_locs:
+        patch(f"{BASE}/v1/appInfoLocalizations/{info_locs[loc]}",{"data":{"type":"appInfoLocalizations","id":info_locs[loc],"attributes":attrs}})
+        print(f"  name/subtitle {loc}: patched")
+    else:
+        r=post(f"{BASE}/v1/appInfoLocalizations",{"data":{"type":"appInfoLocalizations","attributes":{**attrs,"locale":loc},
+            "relationships":{"appInfo":{"data":{"type":"appInfos","id":INFO}}}}})
+        info_locs[loc]=r["data"]["id"]; print(f"  name/subtitle {loc}: created")
 
 def screenshot_set(locid):
     sets=get(f"{BASE}/v1/appStoreVersionLocalizations/{locid}/appScreenshotSets")["data"]
@@ -97,7 +128,22 @@ def upload_shot(setid,path):
         "attributes":{"uploaded":True,"sourceFileChecksum":hashlib.md5(data).hexdigest()}}})
 
 for src,loc in LOCALES.items():
+    upsert_info(src,loc)
     upsert_text(src,loc)
+
+# App Review notes: keep what is there, correct the one sentence this version makes untrue.
+NOTE=rd("mobile/store/review_note_version_check.txt")
+rev=get(f"{BASE}/v1/appStoreVersions/{VID}/appStoreReviewDetail").get("data")
+if not rev: print("  review notes: none on this version, fill them by hand")
+elif "VERSION CHECK:" in (rev["attributes"].get("notes") or ""): print("  review notes: already there")
+else:
+    old=(rev["attributes"].get("notes") or "").replace("The app only ever talks to that host on the user's own network.",
+        "For sync the app only ever talks to that host on the user's own network.")
+    notes=old+"\n\n"+NOTE
+    if len(notes)>4000: print("  review notes: too long with the new paragraph, add it by hand")
+    else:
+        patch(f"{BASE}/v1/appStoreReviewDetails/{rev['id']}",{"data":{"type":"appStoreReviewDetails","id":rev["id"],"attributes":{"notes":notes}}})
+        print("  review notes: version check added")
 
 for src,loc in LOCALES.items():
     if not SHOTS: break
@@ -112,5 +158,19 @@ for src,loc in LOCALES.items():
         print(f"  shots {loc}: uploaded {len(SHOTS[:10])}")
     except Exception as e:
         print(f"  shots {loc}: {str(e)[:160]}")
+
+def attach_build(num, minutes=40):
+    """Wait until Apple has processed the upload, then put it on the draft version."""
+    for _ in range(minutes*2):
+        b=get(f"{BASE}/v1/builds",params={"filter[app]":APP_ID,"filter[version]":num,"limit":"1"})["data"]
+        st=b[0]["attributes"]["processingState"] if b else "not listed yet"
+        if st=="VALID":
+            _ck(requests.patch(f"{BASE}/v1/appStoreVersions/{VID}/relationships/build",headers={**H,"Content-Type":"application/json"},
+                json={"data":{"type":"builds","id":b[0]["id"]}}))
+            print(f"  build {num}: attached"); return
+        if st in ("FAILED","INVALID"): raise SystemExit(f"build {num}: Apple says {st}")
+        time.sleep(30); H["Authorization"]=f"Bearer {token()}"   # the token lives under 20 minutes
+    raise SystemExit(f"build {num}: still {st} after {minutes} minutes, attach it in App Store Connect")
+if os.environ.get("IOS_BUILD_NUMBER"): attach_build(os.environ["IOS_BUILD_NUMBER"])
 
 print("done")

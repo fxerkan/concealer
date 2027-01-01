@@ -37,12 +37,16 @@ the same Wi-Fi as the device):
   3. concealer lan                (starts the host and advertises it on the local network)
   4. In the app, the Mac appears under "Servers on your network"; tap it, enter the same
      master password, tap Connect. Secrets then sync both ways.
-The app only ever talks to that host on the user's own network. The Local Network permission
+For sync the app only ever talks to that host on the user's own network. The Local Network permission
 is used solely to find it (Bonjour service _concealer._tcp).
 
 EXTERNAL LINKS (all open in Safari / Mail, fixed in the binary):
 "Rate concealer" -> this app's App Store page; "Support" -> mailto:concealer@fxerkan.com;
 version label -> the open-source repository.
+
+VERSION CHECK: once a day at launch the app asks Apple's public App Store lookup (itunes.apple.com/lookup) which version of this app is live. If it is newer, a window shows that version's "What's New" text with Update now, Later and Skip this version. "Update now" opens this app's App Store page from an address fixed in the binary. The request carries the app id and the device region only, and the check can be turned off in Settings > About.
+
+NEW SINCE 1.0: password AutoFill and passkeys (an AutoFill extension that shows the same screens), and Face ID / Touch ID unlock. To try AutoFill: Settings > Password autofill in the app, then a sign-in form in Safari.
 
 Questions: concealer@fxerkan.com
 

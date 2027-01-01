@@ -1,1 +1,1 @@
-secret manager,api key,password,developer,vault,offline,local,token,env,privacy
+password,token,env,ssh,credential,offline,encrypted,dotenv,local,database,tools,sync,private

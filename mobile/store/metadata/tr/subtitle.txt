@@ -1,1 +1,1 @@
-Yerel secret yöneticisi
+Çevrimdışı secret yöneticisi
