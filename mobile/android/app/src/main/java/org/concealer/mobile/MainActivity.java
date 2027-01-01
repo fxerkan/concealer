@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DiscoveryPlugin.class);   // native NsdManager mDNS discovery
         registerPlugin(BiometricPlugin.class);   // fingerprint / face unlock (Keystore-bound)
         registerPlugin(AutofillPlugin.class);    // autofill service status / enable
+        registerPlugin(UpdatePlugin.class);      // new-version check through Google Play
         super.onCreate(savedInstanceState);
     }
 }

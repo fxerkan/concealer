@@ -9,6 +9,11 @@ the same version line. Dates are UTC.
 
 ## [Unreleased]
 
+### Added
+- Mobile (1.2.5): a window at launch when a newer version is in the store, with what's new and
+  "Update now", "Later" and "Skip this version". The app asks the App Store or Google Play at most once
+  a day, sends nothing from the vault, and Settings › About turns the check off.
+
 ## [1.2.4] - 2026-12-16
 
 ### Changed

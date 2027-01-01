@@ -1,1 +1,6 @@
-Initial release: offline vault, add/edit/delete secrets on your phone, and two-way sync with your computer over your local Wi-Fi.
+• AutoFill: fill saved sign-ins in Safari and other apps
+• Passkeys: save a passkey in concealer and sign in with it (iOS 17 or later)
+• Unlock with Face ID or Touch ID
+• Mark favourites with a star and generate strong passwords with one tap
+• A Lock button next to the timer, and auto-lock times up to one hour
+• When a new version is out, the app tells you what is new. You can turn this check off in Settings

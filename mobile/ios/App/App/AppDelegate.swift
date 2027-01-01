@@ -57,6 +57,7 @@ class ViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(BiometricPlugin())
         bridge?.registerPluginInstance(RatePlugin())
         bridge?.registerPluginInstance(AutofillPlugin())
+        bridge?.registerPluginInstance(UpdatePlugin())
     }
 }
 
@@ -77,6 +78,38 @@ public class RatePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 call.resolve(["store": ok])
             }
+        }
+    }
+}
+
+/// New-version window: asks Apple's public App Store lookup which version of this app is live. Done here
+/// because the web view can't read that answer (no CORS). Sends the app id and the phone's region, nothing
+/// else; the store page it opens is fixed here.
+@objc(UpdatePlugin)
+public class UpdatePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "UpdatePlugin"
+    public let jsName = "ConcealerUpdate"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "check", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+    ]
+    @objc func check(_ call: CAPPluginCall) {
+        var c = URLComponents(string: "https://itunes.apple.com/lookup")!
+        c.queryItems = [URLQueryItem(name: "id", value: "6816103801"),
+                        URLQueryItem(name: "country", value: (Locale.current.regionCode ?? "US").lowercased())]
+        let s = URLSession(configuration: .ephemeral)   // no cookies, no cache
+        s.dataTask(with: URLRequest(url: c.url!, timeoutInterval: 10)) { data, _, err in
+            guard let data = data, let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { return call.reject(err?.localizedDescription ?? "no answer", "failed") }
+            guard let app = (j["results"] as? [[String: Any]])?.first, let v = app["version"] as? String
+            else { return call.resolve([:]) }           // not sold in this region
+            call.resolve(["id": v, "version": v, "notes": app["releaseNotes"] as? String ?? ""])
+        }.resume()
+        s.finishTasksAndInvalidate()
+    }
+    @objc func open(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            UIApplication.shared.open(URL(string: "itms-apps://apps.apple.com/app/id6816103801")!) { ok in call.resolve(["store": ok]) }
         }
     }
 }

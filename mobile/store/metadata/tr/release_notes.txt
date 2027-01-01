@@ -1,1 +1,6 @@
-İlk sürüm: çevrimdışı kasa, telefonda secret ekle/düzenle/sil ve yerel Wi-Fi üzerinden bilgisayarınla çift yönlü senkronizasyon.
+• Otomatik doldurma: kayıtlı girişlerin Safari'de ve diğer uygulamalarda doldurulur
+• Geçiş anahtarları: concealer'da saklayıp onlarla giriş yaparsın (iOS 17 ve sonrası)
+• Face ID veya Touch ID ile kilit açma
+• Yıldızla favori işaretleme ve tek dokunuşla güçlü parola üretme
+• Sayacın yanında Kilitle düğmesi ve bir saate kadar otomatik kilit süresi
+• Yeni bir sürüm çıktığında uygulama yenilikleri gösterir. Bu denetimi Ayarlar'dan kapatabilirsin

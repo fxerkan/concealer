@@ -1,0 +1,3 @@
+VERSION CHECK: once a day at launch the app asks Apple's public App Store lookup (itunes.apple.com/lookup) which version of this app is live. If it is newer, a window shows that version's "What's New" text with Update now, Later and Skip this version. "Update now" opens this app's App Store page from an address fixed in the binary. The request carries the app id and the device region only, and the check can be turned off in Settings > About.
+
+NEW SINCE 1.0: password AutoFill and passkeys (an AutoFill extension that shows the same screens), and Face ID / Touch ID unlock. To try AutoFill: Settings > Password autofill in the app, then a sign-in form in Safari.
